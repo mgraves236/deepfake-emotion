@@ -1,10 +1,6 @@
 emofake_dir = 'deepfake-emotion/emofake'
-emospooftts_dir = './datasets/emospooftts'
-
-esd_gendermap = {'0006': 'm', '0004': 'm', '0005': 'm', '0010': 'm', '0008': 'm', '0011': 'm', '0013': 'm', '0012': 'm', '0020': 'm', '0014': 'm',
-                     '0001': 'f', '0003': 'f', '0002': 'f', '0009': 'f', '0007': 'f', '0016': 'f', '0017': 'f', '0015': 'f', '0019': 'f', '0018': 'f'}
-
-emofake_sources = {'S1': 'VAW-GAN-CWT', 'S2': 'DeepEST', 'S3':'Seq2Seq-EVC', 'S4': 'CycleGAN-EVC', 'S5': 'CycleTransGAN', 'S6': 'EmoCycleGAN', 'S7': 'StarGAN-EVC'}
+emospooftts_dir = 'deepfake-emotion/EmoSpoof-TTS'
+esd_dir = 'deepfake-emotion/esd/Emotion Speech Dataset'
 
 # Choose upstream model (frontend) for emotion embeddings
 emo_model_array = ["emotion2vec", "wav2vec"]
@@ -23,4 +19,13 @@ dropout_v = 0.4
 
 seeds = [93829758, 93847482, 69620752, 85127261, 51385573]
 rd_seed = seeds[0]
+
+
+# Dataset mapping
+esd_gendermap = {'0006': 'm', '0004': 'm', '0005': 'm', '0010': 'm', '0008': 'm', '0011': 'm', '0013': 'm', '0012': 'm', '0020': 'm', '0014': 'm',
+                     '0001': 'f', '0003': 'f', '0002': 'f', '0009': 'f', '0007': 'f', '0016': 'f', '0017': 'f', '0015': 'f', '0019': 'f', '0018': 'f'}
+emofake_sources = {'S1': 'VAW-GAN-CWT', 'S2': 'DeepEST', 'S3':'Seq2Seq-EVC', 'S4': 'CycleGAN-EVC', 'S5': 'CycleTransGAN', 'S6': 'EmoCycleGAN', 'S7': 'StarGAN-EVC'}
+emospooftts_sources = {'t1': 'StyleTTS2', 't2':'F5TTS', 't3':'CosyVoice'}
+emospooftts_split = {'test': 'StyleTTS2', 'dev': 'F5TTS', 'train': 'CosyVoice'}
+
 
