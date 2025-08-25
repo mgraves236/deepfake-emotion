@@ -54,6 +54,6 @@ class EmoDeepfakeDetector(nn.Module):
         embd, attn_output_weights = self.cross_attention(df_embd, emo_embd, emo_embd)
         embd = embd.reshape(emo_embd.shape[0], self.df_size)
 
-        x1 = self.head(embd)
+        x = self.head(embd)
 
-        return x1
+        return x
