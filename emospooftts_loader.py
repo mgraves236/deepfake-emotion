@@ -1,16 +1,15 @@
 import os
 from torch.utils.data import Dataset
 import random
-from config import rd_seed
+from config import rd_seed, label_mapping
 
 class EmoSpoofTTSDataset(Dataset):
-    def __init__(self, root, esd_root, model_split=None, speaker_gender_map=None, subset=None, transform=None):
+    def __init__(self, root, esd_root, model_split=None, speaker_gender_map=None, subset=None):
 
         self.root = root
         self.esd_root = esd_root
         self.speaker_gender_map = speaker_gender_map or {}
         self.model_split = model_split
-        self.transform = transform
         self.entries = []
         self.metadata_map = self.__load_wav_list__(os.path.join(root, "wav_list", "wav_list"))
         # Split speakers for train, dev, test
@@ -55,7 +54,7 @@ class EmoSpoofTTSDataset(Dataset):
                         entry = {
                             "path": os.path.join(spk_dir, filename),
                             "speaker_id": spk,
-                            "gender": self.speaker_gender_map.get(spk, None),
+                            "gender": self.speaker_gender_map.get(spk, "-"),
                             "language": "english",
                             "subset": split_name,
                             "label": "spoof",
@@ -68,13 +67,13 @@ class EmoSpoofTTSDataset(Dataset):
                         entry_esd = {
                             "path": os.path.join(esd_root, spk, emo, esd_filename),
                             "speaker_id": spk,
-                            "gender": self.speaker_gender_map.get(spk, None),
+                            "gender": self.speaker_gender_map.get(spk, "-"),
                             "language": "english",
                             "subset": split_name,
                             "label": "bonafide",
                             "source_emotion": meta["source_emotion"].lower(),
-                            "target_emotion": None,
-                            "source": None,
+                            "target_emotion": "-",
+                            "source": "-",
                             "utterance_id": esd_uttr_id
 
                         }
@@ -118,12 +117,10 @@ class EmoSpoofTTSDataset(Dataset):
             "source_emotion": entry["source_emotion"],
             "target_emotion": entry["target_emotion"],
             "utterance_id": entry["utterance_id"],
-            "label": entry["label"],
+            "label": label_mapping[entry["label"]],
             "source": entry["source"],
             "language": entry["language"],
             "subset": entry["subset"]
         }
 
-        if self.transform:
-            sample = self.transform(sample)
         return sample

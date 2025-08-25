@@ -1,13 +1,13 @@
 import os
 from torch.utils.data import Dataset
+from config import label_mapping
 
 class EmoFakeDataset(Dataset):
-    def __init__(self, root, speaker_gender_map=None, source_map = None, subset=None, transform=None):
+    def __init__(self, root, speaker_gender_map=None, source_map = None, subset=None):
 
         self.root = root
         self.speaker_gender_map = speaker_gender_map or {}
         self.source_map = source_map or {}
-        self.transform = transform
         self.entries = []
 
         for language in ["English", "Chinese"]:
@@ -47,25 +47,25 @@ class EmoFakeDataset(Dataset):
         # Parse filename
         name = os.path.splitext(filename)[0]
         parts = name.split("_")
-        speaker_id = None
-        source = None
-        utterance_id = None
-        source_emotion = None
-        target_emotion = None
+        speaker_id = "-"
+        source = "-"
+        utterance_id = "-"
+        source_emotion = "-"
+        target_emotion = "-"
         if label == "bonafide":
             source_emotion = parts[1]
-            target_emotion = None
+            target_emotion = "-"
             speaker_id = parts[0]
-            source = None
+            source = "-"
             utterance_id = parts[2]
         elif label == "spoof":
-            source = self.source_map.get(parts[0], None).lower()
+            source = self.source_map[parts[0]].lower()
             emotions = parts[1].split("2")
             source_emotion = emotions[0]
             target_emotion = emotions[1].lower()
             speaker_id = parts[2]
             utterance_id = parts[3]
-        gender = self.speaker_gender_map.get(speaker_id, None)
+        gender = self.speaker_gender_map.get(speaker_id, "-")
 
         sample = {
             "path": audio_path,
@@ -74,12 +74,10 @@ class EmoFakeDataset(Dataset):
             "source_emotion": source_emotion.lower(),
             "target_emotion": target_emotion,
             "utterance_id": utterance_id,
-            "label": label,
+            "label": label_mapping[label],
             "source": source,
             "language": entry["language"].lower(),
             "subset": entry["subset"].lower()
         }
 
-        if self.transform:
-            sample = self.transform(sample)
         return sample

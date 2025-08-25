@@ -7,21 +7,31 @@ emo_model_array = ["emotion2vec", "wav2vec"]
 emo_model_name = emo_model_array[0]
 
 # Choose upstream model (frontend) for speaker verification embeddings
-dfd_model_array = ["wav2vec", "wavlm", "lfcc", "unispeech-sat"]
-fdf_model_name = dfd_model_array[0]
+df_model_array = ["wav2vec", "wavlm", "lfcc", "unispeech-sat"]
+df_model_name = df_model_array[0]
+
+# Choose dataset to evaluate
+dataset_array = ["emofake", "emospooftts"]
+dataset_name = dataset_array[0]
+
+# Audio files config
+target_sr = 16000
+target_len_s = 4
 
 # Training hyperparameters
 batch_size = 8
-num_epochs = 100
+num_epochs = 2
 learning_rate = 1e-4
 save_interval = 5
 dropout_v = 0.4
+
 
 seeds = [93829758, 93847482, 69620752, 85127261, 51385573]
 rd_seed = seeds[0]
 
 
 # Dataset mapping
+label_mapping = {"spoof": 1, "bonafide": 0}
 esd_gendermap = {'0006': 'm', '0004': 'm', '0005': 'm', '0010': 'm', '0008': 'm', '0011': 'm', '0013': 'm', '0012': 'm', '0020': 'm', '0014': 'm',
                      '0001': 'f', '0003': 'f', '0002': 'f', '0009': 'f', '0007': 'f', '0016': 'f', '0017': 'f', '0015': 'f', '0019': 'f', '0018': 'f'}
 emofake_sources = {'S1': 'VAW-GAN-CWT', 'S2': 'DeepEST', 'S3':'Seq2Seq-EVC', 'S4': 'CycleGAN-EVC', 'S5': 'CycleTransGAN', 'S6': 'EmoCycleGAN', 'S7': 'StarGAN-EVC'}
