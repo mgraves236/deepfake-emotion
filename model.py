@@ -2,25 +2,41 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from feature_extractors import MFCCDoubleDelta, Wav2Vec2_XLSR, Wav2Vec2Encoder
+
 class EmoDeepfakeDetector(nn.Module):
-    def __init__(self, emo_model_name, df_model_name, dropout_v):
+    def __init__(self, emo_model_name, df_model_name, dropout_v, device: str = "cuda"):
         super(EmoDeepfakeDetector, self).__init__()
         self.emo_model_name = emo_model_name
         self.df_model_name = df_model_name
 
         # Emotion recognition model
-        if emo_model_name == "emotion2vec":
-            self.emo_size = 768
-        elif emo_model_name == "wav2vec":
-            self.emo_size = 1024  # T x 1024
-        # Deepfake detection model
-        if df_model_name == "wav2vec":
-            self.df_size = 1024
-        if df_model_name == "wavlm" or df_model_name == "unispeech-sat":
-            self.df_size = 768 # T x 768
-        if df_model_name == "lfcc":
-            self.df_size = 20  # T x 20
+        match emo_model_name:
+            case "emotion2vec":
+                self.emo_size = 768
+            case "wav2vec":
+                self.emo_size = 1024  # T x 1024
+            case _:
+                raise ValueError(f"Invalid emotion model name: {emo_model_name}")
 
+        # Deepfake detection model
+        match df_model_name:
+            case "wav2vec":
+                self.df_size = 1024
+                self.df_model = Wav2Vec2Encoder(device=device)
+            case "wav2vec-xlsr":
+                self.df_size = 1024
+                self.df_model = Wav2Vec2_XLSR(device=device)
+            case "wavlm":
+                self.df_size = 768 # T x 768
+                raise NotImplementedError("WavLM is not implemented yet")
+            case "unispeech-sat":
+                raise NotImplementedError("Unispeech-SAT is not implemented yet")
+            case "lfcc":
+                self.df_size = 60  # T x 20 x 3 (lfcc + delta lfcc + delta delta lfcc)
+                self.df_model = MFCCDoubleDelta(device=device)
+            case _:
+                raise ValueError(f"Invalid deepfake detection model name: {df_model_name}")
 
         self.head = nn.Sequential (
             nn.Linear(self.df_size, 1024),

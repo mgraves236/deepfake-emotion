@@ -1,0 +1,168 @@
+import torch
+import torch.nn as nn
+from transformers import Wav2Vec2Model, Wav2Vec2FeatureExtractor, AutoFeatureExtractor, Wav2Vec2BertModel, WavLMModel
+from torch import Tensor
+import torchaudio
+
+
+SAMPLING_RATE = 16_000
+WINDOW_LENGTH = 512
+HOP_LENGTH = 160
+N_MFCC = 30
+
+
+class Wav2Vec2Encoder(nn.Module):
+    def __init__(self, freeze_feature_extractor: bool = True, device: str = "cuda"):
+        super().__init__()
+        self.device = device
+
+        self.model = Wav2Vec2Model.from_pretrained("facebook/wav2vec2-xls-r-300m")
+        self.preprocessor = Wav2Vec2FeatureExtractor.from_pretrained(
+            "facebook/wav2vec2-xls-r-300m"
+        )
+        self.freeze_feature_extractor = freeze_feature_extractor
+        if self.freeze_feature_extractor:
+            for p in self.model.parameters():
+                p.requires_grad_(False)
+
+    def forward(self, x: torch.Tensor, sr: int = 16_000):
+        if x.ndim == 3: # (b,1,t ) -> (b,t)
+            x = x.squeeze(1)
+
+        x = self.preprocessor(
+            x.cpu().numpy(),
+            sampling_rate=sr,
+            return_tensors="pt",
+        ).input_values
+        x = x.to(self.device)
+        x = self.model(x).last_hidden_state
+        return x
+
+
+class Wav2Vec2BERT(nn.Module):
+    def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
+        super().__init__()
+        self.model = Wav2Vec2BertModel.from_pretrained("facebook/w2v-bert-2.0")
+        self.preprocessor = AutoFeatureExtractor.from_pretrained(
+            "facebook/w2v-bert-2.0"
+        )
+        self.freeze_encoder = freeze_encoder
+        self.device = device
+
+        if self.freeze_encoder:
+            for p in self.model.parameters():
+                p.requires_grad_(False)
+
+    def forward(self, x: Tensor, sample_rate: int = 16_000):
+        x_pp = self.preprocessor(
+            x.cpu().numpy(), sampling_rate=sample_rate, return_tensors="pt"
+        )
+        x_pp = x_pp.to(self.device)
+        # self.model.to(device)
+        x = self.model(**x_pp)
+        return x.last_hidden_state
+
+    @property
+    def output_dim(self) -> int:
+        return self.model.config.hidden_size
+
+
+class Wav2Vec2_XLSR(nn.Module):
+    def __init__(self, freeze_feature_extractor: bool = True, device: str = "cuda"):
+        super().__init__()
+        self.model = Wav2Vec2Model.from_pretrained("facebook/wav2vec2-large-xlsr-53")
+        self.preprocessor = AutoFeatureExtractor.from_pretrained(
+            "facebook/wav2vec2-large-xlsr-53"
+        )
+        self.freeze_feature_extractor = freeze_feature_extractor
+        self.device = device
+
+        if self.freeze_feature_extractor:
+            for p in self.model.parameters():
+                p.requires_grad_(False)
+
+    def forward(self, x: Tensor, sample_rate: int = 16_000):
+        x_pp = self.preprocessor(
+            x.cpu().numpy(), sampling_rate=sample_rate, return_tensors="pt"
+        )
+        x_pp = x_pp.to(self.device)
+        x = self.model(**x_pp)
+        return x.last_hidden_state
+
+    @property
+    def output_dim(self) -> int:
+        return self.model.config.hidden_size
+
+
+class MFCC(nn.Module):
+    def __init__(
+        self, 
+        sampling_rate: int = SAMPLING_RATE,
+        win_length: int = WINDOW_LENGTH,
+        hop_length: int = HOP_LENGTH,
+        n_mfcc: int = N_MFCC,
+        device: str = "cuda",
+    ):
+        super().__init__()
+        self.n_mfcc = n_mfcc
+        self.mfcc_fn =  torchaudio.transforms.MFCC(
+            sample_rate=sampling_rate,
+            n_mfcc=n_mfcc,
+            melkwargs={
+                "n_fft": 512,
+                "win_length": win_length,
+                "hop_length": hop_length,
+            },
+        ).to(device)
+
+    def forward(self, x: Tensor) -> Tensor:
+        if x.ndim < 4:
+            x = x.unsqueeze(1)  # (bs, 1, n_lfcc, frames)
+        return self.mfcc_fn(x)
+
+    @property
+    def output_dim(self) -> int:
+        return self.n_mfcc
+
+
+class MFCCDoubleDelta(MFCC):
+    def __init__(
+        self, 
+        sampling_rate: int = SAMPLING_RATE,
+        win_length: int = WINDOW_LENGTH,
+        hop_length: int = HOP_LENGTH,
+        n_mfcc: int = 30,
+        device: str = "cuda",
+    ):
+        super().__init__(sampling_rate, win_length, hop_length, n_mfcc, device)
+        self.delta_fn = torchaudio.transforms.ComputeDeltas(
+            win_length=win_length,
+            mode="replicate",
+        )
+
+    def forward(self, x: Tensor) -> Tensor:
+        x = super().forward(x)
+        delta = self.delta_fn(x)
+        double_delta = self.delta_fn(delta)
+        x = torch.cat((x, delta, double_delta), 2)  # -> [bs, 1, 30 * 3, 1500]
+        return x
+
+    @property
+    def output_dim(self) -> int:
+        return self.n_mfcc * 3
+
+
+if __name__ == "__main__":
+    device = "cpu"
+    x = torch.randn(1, 16000)
+    model = Wav2Vec2Encoder(device=device)
+    print(model(x).shape)
+
+    model = Wav2Vec2BERT(device=device)
+    print(model(x).shape)
+
+    model = Wav2Vec2_XLSR(device=device)
+    print(model(x).shape)
+
+    model = MFCCDoubleDelta(device=device)
+    print(model(x).shape)
