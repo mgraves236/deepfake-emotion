@@ -31,7 +31,7 @@ rd_seed = seeds[0]
 
 
 # Dataset mapping
-label_mapping = {"spoof": 1, "bonafide": 0}
+label_mapping = {"spoof": 0, "bonafide": 1}
 esd_gendermap = {'0006': 'm', '0004': 'm', '0005': 'm', '0010': 'm', '0008': 'm', '0011': 'm', '0013': 'm', '0012': 'm', '0020': 'm', '0014': 'm',
                      '0001': 'f', '0003': 'f', '0002': 'f', '0009': 'f', '0007': 'f', '0016': 'f', '0017': 'f', '0015': 'f', '0019': 'f', '0018': 'f'}
 emofake_sources = {'S1': 'VAW-GAN-CWT', 'S2': 'DeepEST', 'S3':'Seq2Seq-EVC', 'S4': 'CycleGAN-EVC', 'S5': 'CycleTransGAN', 'S6': 'EmoCycleGAN', 'S7': 'StarGAN-EVC'}

@@ -7,7 +7,8 @@ import torch.nn as nn
 import torch.optim as optim
 from torch.utils.data import DataLoader
 import torchaudio
-from utils import suppress_output
+from utils import compute_eer
+rom sklearn.metrics import f1_score
 
 def train_model(model, device, emo_model_name, df_model_name, emo_model, df_model, emo_processor=None):
     if dataset_name == "emofake":
@@ -29,6 +30,7 @@ def train_model(model, device, emo_model_name, df_model_name, emo_model, df_mode
 
     # Training Loop
     for epoch in range(num_epochs):
+        all_preds, all_labels, all_scores = [], [], []
         running_loss, correct, total = 0.0, 0, 0
         for item in train_loader:
             paths, labels = item["path"], item["label"].to(device)
@@ -49,39 +51,22 @@ def train_model(model, device, emo_model_name, df_model_name, emo_model, df_mode
                 waveforms.append(waveform.squeeze(0))
             waveforms = torch.stack(waveforms).to(device)
 
-            # Extract emotional embedding
-            if emo_model_name == "wav2vec":
-                inputs_processed_emo = emo_processor(waveforms, sampling_rate=16000, return_tensors="pt", padding=True)
-                inputs_processed_emo.input_values = inputs_processed_emo.input_values.squeeze(0).to(device)
-                emb = emo_model(inputs_processed_emo.input_values)  # T x 1024
-                emb = emb.last_hidden_state
-                emo_emb = emb.mean(dim=1).squeeze(0) # bs x 1024
+            outputs = model(waveforms)
 
-            if emo_model_name == "emotion2vec":
-                with suppress_output():
-                    inputs_processed = torch.clone(waveforms)
-                    inputs_processed = list(inputs_processed)
-                    outputs = emo_model(input=inputs_processed, granularity="utterance", extract_embedding=True)
-                emb = []
-                for output in outputs:
-                    emb.append(torch.tensor(output['feats']))
-                emo_emb = torch.stack(emb) # bs x 768
-                print(emo_emb.shape)
+            optimizer.zero_grad()
+            loss = criterion(outputs, labels)
+            loss.backward()
+            optimizer.step()
 
+            running_loss += loss.item()
+            preds = (outputs > 0.5).int()
+            correct += (preds == labels.int()).sum().item()
+            total += labels.size(0)
 
+            all_preds.extend(preds.cpu().numpy())
+            all_labels.extend(labels.cpu().numpy())
+            all_scores.extend(outputs.cpu().numpy())
 
-            # outputs = model(emo_emb, df_emb)
-            #
-            #
-            # optimizer.zero_grad()
-            # outputs = model(mel_specs)
-            # loss = criterion(outputs, labels)
-            # loss.backward()
-            # optimizer.step()
-            #
-            # running_loss += loss.item()
-            # preds = (outputs > 0.5).int()
-            # correct += (preds == labels.int()).sum().item()
-            # total += labels.size(0)
-
-        #print(f"Epoch [{epoch+1}/{num_epochs}], Loss: {running_loss/len(train_loader):.4f}, Acc: {correct/total:.2f}")
+        epoch_acc = 100. * correct / total
+        epoch_f1 = f1_score(all_labels, all_preds)
+        epoch_eer = compute_eer(all_labels)

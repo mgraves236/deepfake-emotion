@@ -2,6 +2,9 @@ import torch
 import os
 import numpy as np
 import sys
+from sklearn.metrics import roc_curve
+from scipy.optimize import brentq
+from scipy.interpolate import interp1d
 
 
 class suppress_output:
@@ -15,3 +18,13 @@ class suppress_output:
     def __exit__(self, exc_type, exc_value, traceback):
         sys.stdout = self._original_stdout
         sys.stderr = self._original_stderr
+
+
+def compute_eer(labels, scores):
+
+    fpr, tpr, thresholds = roc_curve(labels, scores, pos_label=1)
+    fnr = 1 - tpr
+
+    eer_threshold = brentq(lambda x: 1. - x - interp1d(fpr, tpr)(x), 0., 1.)
+    eer = fpr[np.nanargmin(np.absolute((fnr - fpr)))]
+    return eer, eer_threshold

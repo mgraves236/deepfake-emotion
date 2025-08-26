@@ -1,9 +1,15 @@
 import torch
 import torch.nn as nn
-from transformers import Wav2Vec2Model, Wav2Vec2FeatureExtractor, AutoFeatureExtractor, Wav2Vec2BertModel, WavLMModel
+from transformers import Wav2Vec2Model, Wav2Vec2FeatureExtractor, AutoFeatureExtractor, Wav2Vec2BertModel, WavLMModel, UniSpeechSatModel
 from torch import Tensor
 import torchaudio
-
+from huggingface_hub import hf_hub_download
+from speechbrain.inference.speaker import EncoderClassifier
+from transformers import AutoConfig, Wav2Vec2FeatureExtractor, AutoModel
+from modelscope.models import Model
+from modelscope.pipelines import pipeline
+from modelscope.utils.constant import Tasks
+from utils import suppress_output
 
 SAMPLING_RATE = 16_000
 WINDOW_LENGTH = 512
@@ -26,7 +32,59 @@ class Wav2Vec2Encoder(nn.Module):
                 p.requires_grad_(False)
 
     def forward(self, x: torch.Tensor, sr: int = 16_000):
-        if x.ndim == 3: # (b,1,t ) -> (b,t)
+        if x.ndim == 3:  # (b,1,t ) -> (b,t)
+            x = x.squeeze(1)
+
+        x = self.preprocessor(
+            x.cpu().numpy(),
+            sampling_rate=sr,
+            return_tensors="pt",
+        ).input_values
+        x = x.to(self.device)
+        x = self.model(x).last_hidden_state
+        return x
+
+
+class WavLMEncoder(nn.Module):
+    def __init__(self, freeze_feature_extractor: bool = True, device: str = "cuda"):
+        super().__init__()
+        self.device = device
+
+        self.model = WavLMModel.from_pretrained("microsoft/wavlm-base-plus")
+        self.preprocessor = Wav2Vec2FeatureExtractor.from_pretrained("microsoft/wavlm-base-plus")
+        self.freeze_feature_extractor = freeze_feature_extractor
+        if self.freeze_feature_extractor:
+            for p in self.model.parameters():
+                p.requires_grad_(False)
+
+    def forward(self, x: torch.Tensor, sr: int = 16_000):
+        if x.ndim == 3:  # (b,1,t ) -> (b,t)
+            x = x.squeeze(1)
+
+        x = self.preprocessor(
+            x.cpu().numpy(),
+            sampling_rate=sr,
+            return_tensors="pt",
+        ).input_values
+        x = x.to(self.device)
+        x = self.model(x).last_hidden_state
+        return x
+
+
+class UnispeevchSATEncoder(nn.Module):
+    def __init__(self, freeze_feature_extractor: bool = True, device: str = "cuda"):
+        super().__init__()
+        self.device = device
+
+        self.model = UniSpeechSatModel.from_pretrained("microsoft/unispeech-sat-base-plus")
+        self.preprocessor = Wav2Vec2FeatureExtractor.from_pretrained("microsoft/unispeech-sat-base-plus")
+        self.freeze_feature_extractor = freeze_feature_extractor
+        if self.freeze_feature_extractor:
+            for p in self.model.parameters():
+                p.requires_grad_(False)
+
+    def forward(self, x: torch.Tensor, sr: int = 16_000):
+        if x.ndim == 3:  # (b,1,t ) -> (b,t)
             x = x.squeeze(1)
 
         x = self.preprocessor(
@@ -96,16 +154,16 @@ class Wav2Vec2_XLSR(nn.Module):
 
 class MFCC(nn.Module):
     def __init__(
-        self, 
-        sampling_rate: int = SAMPLING_RATE,
-        win_length: int = WINDOW_LENGTH,
-        hop_length: int = HOP_LENGTH,
-        n_mfcc: int = N_MFCC,
-        device: str = "cuda",
+            self,
+            sampling_rate: int = SAMPLING_RATE,
+            win_length: int = WINDOW_LENGTH,
+            hop_length: int = HOP_LENGTH,
+            n_mfcc: int = N_MFCC,
+            device: str = "cuda",
     ):
         super().__init__()
         self.n_mfcc = n_mfcc
-        self.mfcc_fn =  torchaudio.transforms.MFCC(
+        self.mfcc_fn = torchaudio.transforms.MFCC(
             sample_rate=sampling_rate,
             n_mfcc=n_mfcc,
             melkwargs={
@@ -127,12 +185,12 @@ class MFCC(nn.Module):
 
 class MFCCDoubleDelta(MFCC):
     def __init__(
-        self, 
-        sampling_rate: int = SAMPLING_RATE,
-        win_length: int = WINDOW_LENGTH,
-        hop_length: int = HOP_LENGTH,
-        n_mfcc: int = 30,
-        device: str = "cuda",
+            self,
+            sampling_rate: int = SAMPLING_RATE,
+            win_length: int = WINDOW_LENGTH,
+            hop_length: int = HOP_LENGTH,
+            n_mfcc: int = 30,
+            device: str = "cuda",
     ):
         super().__init__(sampling_rate, win_length, hop_length, n_mfcc, device)
         self.delta_fn = torchaudio.transforms.ComputeDeltas(
@@ -152,6 +210,58 @@ class MFCCDoubleDelta(MFCC):
         return self.n_mfcc * 3
 
 
+class EmoWav2VecEncoder(nn.Module):
+    def __init__(self, freeze_feature_extractor: bool = True, device: str = "cuda"):
+        super().__init__()
+        self.device = device
+
+        self.model = AutoModel.from_pretrained("harshit345/xlsr-wav2vec-speech-emotion-recognition")
+        self.preprocessor = Wav2Vec2FeatureExtractor.from_pretrained(
+            "harshit345/xlsr-wav2vec-speech-emotion-recognition")
+        self.freeze_feature_extractor = freeze_feature_extractor
+        if self.freeze_feature_extractor:
+            for p in self.model.parameters():
+                p.requires_grad_(False)
+        self.model.to(self.device)
+
+    def forward(self, x: torch.Tensor, sr: int = 16_000):
+        if x.ndim == 3:  # (b,1,t ) -> (b,t)
+            x = x.squeeze(1)
+
+        x = self.preprocessor(
+            x.cpu().numpy(),
+            sampling_rate=sr,
+            return_tensors="pt",
+        ).input_values
+        x = x.to(self.device)
+        x = self.model(x).last_hidden_state
+        return x
+
+
+class Emotion2VecEncoder(nn.Module):
+    def __init__(self, freeze_feature_extractor: bool = True, device: str = "cuda"):
+        super().__init__()
+        self.device = device
+
+        self.model = pipeline(task=Tasks.emotion_recognition, model="iic/emotion2vec_base", device=device)
+        self.freeze_feature_extractor = freeze_feature_extractor
+
+    def forward(self, x: torch.Tensor, sr: int = 16_000):
+        if x.ndim == 3:  # (b,1,t ) -> (b,t)
+            x = x.squeeze(1)
+
+        with suppress_output():
+            inputs_processed = torch.clone(x)
+            inputs_processed = list(inputs_processed)
+            outputs = self.model(input=inputs_processed, granularity="utterance", extract_embedding=True)
+        emb = []
+        for output in outputs:
+            emb.append(torch.tensor(output['feats']))
+        x = torch.stack(emb)
+
+        return x
+
+
 if __name__ == "__main__":
     device = "cpu"
     x = torch.randn(1, 16000)
@@ -166,3 +276,16 @@ if __name__ == "__main__":
 
     model = MFCCDoubleDelta(device=device)
     print(model(x).shape)
+
+    model = EmoWav2VecEncoder(device=device)
+    print(model(x).shape)
+
+    model = Emotion2VecEncoder(device=device)
+    print(model(x).shape)
+
+    model = WavLMEncoder(device=device)
+    print(model(x).shape)
+
+    model = UnispeevchSATEncoder(device=device)
+    print(model(x).shape)
+
