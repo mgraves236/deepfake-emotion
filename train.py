@@ -1,6 +1,6 @@
 from emofake_loader import EmoFakeDataset
 from emospooftts_loader import EmoSpoofTTSDataset
-from config import emofake_dir, esd_dir, esd_gendermap, emofake_sources, batch_size, learning_rate, dataset_name, emospooftts_dir, emospooftts_split, target_sr, target_len_s, num_epochs
+from config import emofake_dir, esd_dir, esd_gendermap, emofake_sources, batch_size, learning_rate, dataset_name, emospooftts_dir, emospooftts_split, target_sr, target_len_s, num_epochs, save_interval, checkpoint_path
 import torch
 from model import EmoDeepfakeDetector
 import torch.nn as nn
@@ -9,21 +9,23 @@ from torch.utils.data import DataLoader
 import torchaudio
 from utils import compute_eer
 rom sklearn.metrics import f1_score
+from validate import validte_one_epoch
+import os
 
-def train_model(model, device, emo_model_name, df_model_name, emo_model, df_model, emo_processor=None):
+def train_model(model, device):
     if dataset_name == "emofake":
         train_dataset = EmoFakeDataset(root=emofake_dir, speaker_gender_map=esd_gendermap, source_map=emofake_sources, subset='train')
         dev_dataset = EmoFakeDataset(root=emofake_dir, speaker_gender_map=esd_gendermap, source_map=emofake_sources, subset='dev')
-        # test_dataset = EmoFakeDataset(root=emofake_dir, speaker_gender_map=esd_gendermap, source_map=emofake_sources, subset='test')
+        test_dataset = EmoFakeDataset(root=emofake_dir, speaker_gender_map=esd_gendermap, source_map=emofake_sources, subset='test')
 
     if dataset_name == "emospooftts":
         train_dataset = EmoSpoofTTSDataset(root=emospooftts_dir, esd_root=esd_dir, model_split=emospooftts_split, speaker_gender_map=esd_gendermap, subset='train')
         dev_dataset = EmoSpoofTTSDataset(root=emospooftts_dir, esd_root=esd_dir, model_split=emospooftts_split, speaker_gender_map=esd_gendermap, subset='dev')
-        # test_dataset = EmoSpoofTTSDataset(root=emospooftts_dir, esd_root=esd_dir, model_split=emospooftts_split, speaker_gender_map=esd_gendermap, subset='test')
+        test_dataset = EmoSpoofTTSDataset(root=emospooftts_dir, esd_root=esd_dir, model_split=emospooftts_split, speaker_gender_map=esd_gendermap, subset='test')
 
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=False)
     dev_loader = DataLoader(dev_dataset, batch_size=batch_size, shuffle=False)
-    # test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)
+    test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)
 
     criterion = nn.BCELoss()
     optimizer = optim.Adam(model.parameters(), lr=learning_rate)
@@ -32,9 +34,9 @@ def train_model(model, device, emo_model_name, df_model_name, emo_model, df_mode
     for epoch in range(num_epochs):
         all_preds, all_labels, all_scores = [], [], []
         running_loss, correct, total = 0.0, 0, 0
+        best_f1 = 0.0
         for item in train_loader:
             paths, labels = item["path"], item["label"].to(device)
-            print(paths)
             waveforms = []
             for file_path in paths:
                 waveform, sr = torchaudio.load(file_path)
@@ -69,4 +71,37 @@ def train_model(model, device, emo_model_name, df_model_name, emo_model, df_mode
 
         epoch_acc = 100. * correct / total
         epoch_f1 = f1_score(all_labels, all_preds)
-        epoch_eer = compute_eer(all_labels)
+        epoch_eer = compute_eer(all_labels, all_scores)
+        loss = running_loss/len(train_loader)
+
+        print(f"TRAINING\t EPOCH {epoch} \t ACC {epoch_acc} \t F1-SCORE {epoch_f1} \t EER {epoch_eer} \t LOSS {loss}")
+
+
+        # Validate model
+        val_res = validte_one_epoch(model=model, val_loader=dev_loader, criterion=criterion, device=device)
+        val_acc = val_res["acc"]
+        val_f1 = val_res["f1"]
+        val_eer = val_res["eer"]
+        val_loss = val_res["loss"]
+
+        print(f"VALIDATION\t EPOCH {epoch} \t ACC {val_acc} \t F1-SCORE {val_f1} \t EER {val_eer} \t LOSS {val_loss}")
+
+        if val_f1 > best_f1:
+            torch.save({
+                'epoch': epoch,
+                'model_state_dict': model.state_dict(),
+                'optimizer_state_dict': optimizer.state_dict(),
+                'loss': loss.item(),
+            }, os.path.join(checkpoint_path, "model_best.pth"))
+            print(f"Best model saved at epoch {epoch}.")
+
+        if epoch % save_interval == 0:
+            torch.save({
+                'epoch': epoch,
+                'model_state_dict': model.state_dict(),
+                'optimizer_state_dict': optimizer.state_dict(),
+                'loss': loss.item(),
+            }, os.path.join(checkpoint_path, f"model_epoch_{epoch}.pth"))
+            print(f"Model saved at epoch {epoch}.")
+
+

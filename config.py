@@ -29,6 +29,9 @@ dropout_v = 0.4
 seeds = [93829758, 93847482, 69620752, 85127261, 51385573]
 rd_seed = seeds[0]
 
+# Checkpoint config
+save_interval = 10
+checkpoint_path = "deepfake-emotion/checkpoints"
 
 # Dataset mapping
 label_mapping = {"spoof": 0, "bonafide": 1}
