@@ -23,7 +23,7 @@ def test(model, test_loader, criterion, device):
         all_labels.extend(labels.cpu().numpy())
         all_scores.extend(outputs.cpu().detach().numpy())
 
-    acc = 100. * correct / total
+    acc =  correct / total
     f1 = f1_score(all_labels, all_preds)
     eer = compute_eer(all_labels, all_scores)
 

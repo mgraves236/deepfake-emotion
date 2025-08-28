@@ -23,7 +23,7 @@ def validte_one_epoch(model, val_loader, criterion, device):
         all_labels.extend(labels.cpu().numpy())
         all_scores.extend(outputs.cpu().detach().numpy())
 
-    epoch_acc = 100. * correct / total
+    epoch_acc = correct / total
     epoch_f1 = f1_score(all_labels, all_preds)
     epoch_eer = compute_eer(all_labels, all_scores)
 

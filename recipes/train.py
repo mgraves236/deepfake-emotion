@@ -10,10 +10,9 @@ from utils import compute_eer
 from sklearn.metrics import f1_score
 from validate import validte_one_epoch
 import os
-from main import run_id
+from test import test
 
-
-def train_model(model, device):
+def train_model(model, device, run):
     if dataset_name == "emofake":
         train_dataset = EmoFakeDataset(root=emofake_dir, speaker_gender_map=esd_gendermap, source_map=emofake_sources,
                                        subset='train', aug=True)
@@ -62,17 +61,17 @@ def train_model(model, device):
             all_labels.extend(labels.cpu().numpy())
             all_scores.extend(outputs.cpu().detach().numpy())
 
-        epoch_acc = 100. * correct / total
+        epoch_acc = correct / total
         epoch_f1 = f1_score(all_labels, all_preds)
         epoch_eer = compute_eer(all_labels, all_scores)
         loss = running_loss / len(train_loader)
 
         run["train/acc"].log(epoch_acc)
         run["train/f1"].log(epoch_f1)
-        run["train/eer"].log(epoch_eer)
+        run["train/eer"].log(epoch_eer[0])
         run["train/loss"].log(loss)
 
-        print(f"TRAINING\t EPOCH {epoch} \t ACC {epoch_acc} \t F1-SCORE {epoch_f1} \t EER {epoch_eer} \t LOSS {loss}")
+        print(f"TRAINING\t EPOCH {epoch} \t ACC {epoch_acc} \t F1-SCORE {epoch_f1} \t EER {epoch_eer[0]} \t LOSS {loss}")
 
         # Validate model
         val_res = validte_one_epoch(model=model, val_loader=dev_loader, criterion=criterion, device=device)
@@ -83,27 +82,48 @@ def train_model(model, device):
 
         run["val/acc"].log(val_acc)
         run["val/f1"].log(val_f1)
-        run["val/eer"].log(val_eer)
+        run["val/eer"].log(val_eer[0])
         run["val/loss"].log(val_loss)
 
-        print(f"VALIDATION\t EPOCH {epoch} \t ACC {val_acc} \t F1-SCORE {val_f1} \t EER {val_eer} \t LOSS {val_loss}")
+        print(f"VALIDATION\t EPOCH {epoch} \t ACC {val_acc} \t F1-SCORE {val_f1} \t EER {val_eer[0]} \t LOSS {val_loss}")
+
+        run_id = run["sys/id"].fetch()
+        exists = os.path.exists(os.path.join(checkpoint_path, run_id))
+        if not exists:
+            os.makedirs(os.path.join(checkpoint_path, run_id))
 
         if val_f1 > best_f1:
             torch.save({
                 'epoch': epoch,
                 'model_state_dict': model.state_dict(),
                 'optimizer_state_dict': optimizer.state_dict(),
-                'loss': loss.item(),
-            }, os.path.join(checkpoint_path, "model_best.pth"))
+            }, os.path.join(checkpoint_path, run_id, "model_best.pth"))
             print(f"Best model saved at epoch {epoch}.")
 
-        if epoch % save_interval == 0:
+        if epoch % save_interval == 0 or epoch == num_epochs - 1:
             torch.save({
                 'epoch': epoch,
                 'model_state_dict': model.state_dict(),
                 'optimizer_state_dict': optimizer.state_dict(),
-                'loss': loss.item(),
-            }, os.path.join(checkpoint_path, f"model_epoch_{epoch}.pth"))
+            }, os.path.join(checkpoint_path, run_id, f"model_epoch_{epoch}.pth"))
             print(f"Model saved at epoch {epoch}.")
 
 
+    checkpoint = torch.load(os.path.join(checkpoint_path, run_id, f"model_epoch_{num_epochs - 1}.pth"))
+    model.load_state_dict(checkpoint['model_state_dict'])
+    model.eval()
+    test_res_last = test(model, test_loader, device)
+    test_last_acc = test_res_last["acc"]
+    test_last_f1 = test_res_last["f1"]
+    test_last_eer = test_res_last["eer"]
+    print(
+        f"TEST LAST MODEL \t ACC {test_last_acc} \t F1-SCORE {test_last_f1} \t EER {test_last_eer[0]}")
+
+    checkpoint = torch.load(os.path.join(checkpoint_path, run_id, f"model_best.pth"))
+    model.load_state_dict(checkpoint['model_state_dict'])
+    test_res_best = test(model, test_loader, device)
+    test_best_acc = test_res_best["acc"]
+    test_best_f1 = test_res_best["f1"]
+    test_best_eer = test_res_best["eer"]
+    print(
+        f"TEST BEST MODEL \t ACC {test_best_acc} \t F1-SCORE {test_best_f1} \t EER {test_best_eer[0]}")
