@@ -24,7 +24,8 @@ num_epochs = 2
 learning_rate = 1e-4
 save_interval = 5
 dropout_v = 0.4
-
+aug_prob = 0.5
+rawboost_algo = "rawboost_4"
 
 seeds = [93829758, 93847482, 69620752, 85127261, 51385573]
 rd_seed = seeds[0]
@@ -40,5 +41,28 @@ esd_gendermap = {'0006': 'm', '0004': 'm', '0005': 'm', '0010': 'm', '0008': 'm'
 emofake_sources = {'S1': 'VAW-GAN-CWT', 'S2': 'DeepEST', 'S3':'Seq2Seq-EVC', 'S4': 'CycleGAN-EVC', 'S5': 'CycleTransGAN', 'S6': 'EmoCycleGAN', 'S7': 'StarGAN-EVC'}
 emospooftts_sources = {'t1': 'StyleTTS2', 't2':'F5TTS', 't3':'CosyVoice'}
 emospooftts_split = {'test': 'StyleTTS2', 'dev': 'F5TTS', 'train': 'CosyVoice'}
+
+
+# RawBoost config
+# LnL_convolutive_noise parameters
+nBands = 5
+minF = 20
+maxF = 8000
+minBW = 100
+maxBW = 1000
+minCoeff = 10
+maxCoeff = 100
+minG = 0
+maxG = 0
+minBiasLinNonLin = 5
+maxBiasLinNonLin = 20
+N_f = 5
+# ISD_additive_noise parameters
+P = 10
+g_sd = 2
+# SSI_additive_noise parameters
+SNRmin = 10
+SNRmax = 40
+
 
 

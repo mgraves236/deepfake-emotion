@@ -1,8 +1,7 @@
-import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from feature_extractors import MFCCDoubleDelta, Wav2Vec2_XLSR, Wav2Vec2Encoder, EmoWav2VecEncoder, Emotion2VecEncoder, WavLMEncoder, UnispeevchSATEncoder
+from encoders.feature_extractors import MFCCDoubleDelta, Wav2Vec2_XLSR, Wav2Vec2Encoder, EmoWav2VecEncoder, Emotion2VecEncoder, WavLMEncoder, UnispeevchSATEncoder
 
 class EmoDeepfakeDetector(nn.Module):
     def __init__(self, emo_model_name, df_model_name, dropout_v, device: str = "cuda"):

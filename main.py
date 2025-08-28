@@ -1,8 +1,8 @@
 import torch
 from model import EmoDeepfakeDetector
-from train import train_model
+from recipes.train import train_model
 from config import emo_model_name, df_model_name, dropout_v, checkpoint_path, num_epochs
-from test import test
+from recipes.test import test
 import os
 
 

@@ -1,6 +1,5 @@
-from emofake_loader import EmoFakeDataset
-from config import esd_gendermap, emofake_dir, emofake_sources, emospooftts_sources, emospooftts_dir, emospooftts_split, esd_dir
-from emospooftts_loader import EmoSpoofTTSDataset
+from config import esd_gendermap, emospooftts_dir, emospooftts_split, esd_dir
+from dataloaders.emospooftts_loader import EmoSpoofTTSDataset
 from torch.utils.data import DataLoader
 
 # train_dataset = EmoFakeDataset(root=emofake_dir, speaker_gender_map=esd_gendermap, source_map=emofake_sources, subset='train')

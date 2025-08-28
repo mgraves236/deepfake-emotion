@@ -1,14 +1,21 @@
 import os
 from torch.utils.data import Dataset
 from config import label_mapping
+from config import rd_seed, label_mapping, target_sr, target_len_s, aug_prob, rawboost_algo
+import torchaudio
+import torch
+from data_augmentation import apply_augmentation
+import random
+
 
 class EmoFakeDataset(Dataset):
-    def __init__(self, root, speaker_gender_map=None, source_map = None, subset=None):
+    def __init__(self, root, speaker_gender_map=None, source_map = None, subset=None, aug=False):
 
         self.root = root
         self.speaker_gender_map = speaker_gender_map or {}
         self.source_map = source_map or {}
         self.entries = []
+        self.aug = aug
 
         for language in ["English", "Chinese"]:
             lang_dir = os.path.join(root, language)
@@ -66,6 +73,23 @@ class EmoFakeDataset(Dataset):
             speaker_id = parts[2]
             utterance_id = parts[3]
         gender = self.speaker_gender_map.get(speaker_id, "-")
+
+        waveform, sr = torchaudio.load(audio_path)
+        # Sample to desired target rate
+        if sr != target_sr:
+            waveform = torchaudio.transforms.Resample(orig_freq=sr, new_freq=target_sr)(waveform)
+        # Convert to mono
+        if waveform.shape[0] > 1:
+            waveform = waveform.mean(dim=0)
+        # Cut/pad to desired length
+        target_len = target_len_s * target_sr
+        if waveform.size(1) < target_len:
+            waveform = torch.nn.functional.pad(waveform, (0, target_len - waveform.size(1)))
+        else:
+            waveform = waveform[:, :target_len]
+
+        if self.aug and random.random() < aug_prob:
+            apply_augmentation(waveform=waveform, sr=target_sr, algorithm=rawboost_algo)
 
         sample = {
             "path": audio_path,

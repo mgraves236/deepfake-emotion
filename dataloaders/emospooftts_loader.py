@@ -1,16 +1,21 @@
 import os
 from torch.utils.data import Dataset
 import random
-from config import rd_seed, label_mapping
+from config import rd_seed, label_mapping, target_sr, target_len_s, aug_prob, rawboost_algo
+import torchaudio
+import torch
+from data_augmentation import apply_augmentation
+import random
 
 class EmoSpoofTTSDataset(Dataset):
-    def __init__(self, root, esd_root, model_split=None, speaker_gender_map=None, subset=None):
+    def __init__(self, root, esd_root, model_split=None, speaker_gender_map=None, subset=None, aug=False):
 
         self.root = root
         self.esd_root = esd_root
         self.speaker_gender_map = speaker_gender_map or {}
         self.model_split = model_split
         self.entries = []
+        self.aug = aug
         self.metadata_map = self.__load_wav_list__(os.path.join(root, "wav_list", "wav_list"))
         # Split speakers for train, dev, test
         speakers = sorted([d for d in os.listdir(os.path.join(root, "CosyVoice", "CosyVoice")) if os.path.isdir(os.path.join(root,"CosyVoice", "CosyVoice", d))])
@@ -108,9 +113,28 @@ class EmoSpoofTTSDataset(Dataset):
     def __getitem__(self, idx):
         entry = self.entries[idx]
         audio_path = entry["path"]
-        label = entry["label"]
+
+        waveform, sr = torchaudio.load(audio_path)
+        # Sample to desired target rate
+        if sr != target_sr:
+            waveform = torchaudio.transforms.Resample(orig_freq=sr, new_freq=target_sr)(waveform)
+        # Convert to mono
+        if waveform.shape[0] > 1:
+            waveform = waveform.mean(dim=0)
+        # Cut/pad to desired length
+        target_len = target_len_s * target_sr
+        if waveform.size(1) < target_len:
+            waveform = torch.nn.functional.pad(waveform, (0, target_len - waveform.size(1)))
+        else:
+            waveform = waveform[:, :target_len]
+
+        if self.aug and random.random() < aug_prob:
+            apply_augmentation(waveform=waveform, sr=target_sr, algorithm=rawboost_algo)
+
+
 
         sample = {
+            "waveform": waveform,
             "path": audio_path,
             "speaker_id": entry["speaker_id"],
             "gender": entry["gender"],
