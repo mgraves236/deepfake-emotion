@@ -121,6 +121,7 @@ def train_model(model, device, run):
 
     checkpoint = torch.load(os.path.join(checkpoint_path, run_id, f"model_best.pth"))
     model.load_state_dict(checkpoint['model_state_dict'])
+    model.eval()
     test_res_best = test(model, test_loader, device)
     test_best_acc = test_res_best["acc"]
     test_best_f1 = test_res_best["f1"]
