@@ -7,20 +7,28 @@ import torch.optim as optim
 from torch.utils.data import DataLoader
 import torchaudio
 from utils import compute_eer
-rom sklearn.metrics import f1_score
+from sklearn.metrics import f1_score
 from validate import validte_one_epoch
 import os
+from main import run_id
+
 
 def train_model(model, device):
     if dataset_name == "emofake":
-        train_dataset = EmoFakeDataset(root=emofake_dir, speaker_gender_map=esd_gendermap, source_map=emofake_sources, subset='train', aug=True)
-        dev_dataset = EmoFakeDataset(root=emofake_dir, speaker_gender_map=esd_gendermap, source_map=emofake_sources, subset='dev', aug=False)
-        test_dataset = EmoFakeDataset(root=emofake_dir, speaker_gender_map=esd_gendermap, source_map=emofake_sources, subset='test', aug=False)
+        train_dataset = EmoFakeDataset(root=emofake_dir, speaker_gender_map=esd_gendermap, source_map=emofake_sources,
+                                       subset='train', aug=True)
+        dev_dataset = EmoFakeDataset(root=emofake_dir, speaker_gender_map=esd_gendermap, source_map=emofake_sources,
+                                     subset='dev', aug=False)
+        test_dataset = EmoFakeDataset(root=emofake_dir, speaker_gender_map=esd_gendermap, source_map=emofake_sources,
+                                      subset='test', aug=False)
 
     if dataset_name == "emospooftts":
-        train_dataset = EmoSpoofTTSDataset(root=emospooftts_dir, esd_root=esd_dir, model_split=emospooftts_split, speaker_gender_map=esd_gendermap, subset='train', aug=True)
-        dev_dataset = EmoSpoofTTSDataset(root=emospooftts_dir, esd_root=esd_dir, model_split=emospooftts_split, speaker_gender_map=esd_gendermap, subset='dev', aug=False)
-        test_dataset = EmoSpoofTTSDataset(root=emospooftts_dir, esd_root=esd_dir, model_split=emospooftts_split, speaker_gender_map=esd_gendermap, subset='test', aug=False)
+        train_dataset = EmoSpoofTTSDataset(root=emospooftts_dir, esd_root=esd_dir, model_split=emospooftts_split,
+                                           speaker_gender_map=esd_gendermap, subset='train', aug=True)
+        dev_dataset = EmoSpoofTTSDataset(root=emospooftts_dir, esd_root=esd_dir, model_split=emospooftts_split,
+                                         speaker_gender_map=esd_gendermap, subset='dev', aug=False)
+        test_dataset = EmoSpoofTTSDataset(root=emospooftts_dir, esd_root=esd_dir, model_split=emospooftts_split,
+                                          speaker_gender_map=esd_gendermap, subset='test', aug=False)
 
     train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
     dev_loader = DataLoader(dev_dataset, batch_size=batch_size, shuffle=False)
@@ -34,28 +42,14 @@ def train_model(model, device):
         all_preds, all_labels, all_scores = [], [], []
         running_loss, correct, total = 0.0, 0, 0
         best_f1 = 0.0
-        for item in train_loader:
-            paths, labels = item["path"], item["label"].to(device)
-            waveforms = []
-            for file_path in paths:
-                waveform, sr = torchaudio.load(file_path)
-                if sr != target_sr:
-                    waveform = torchaudio.transforms.Resample(orig_freq=sr, new_freq=target_sr)(waveform)
-                if waveform.shape[0] > 1:
-                    waveform = waveform.mean(dim=0)
-                target_len = target_len_s * target_sr
-                if waveform.size(1) < target_len:
-                    waveform = torch.nn.functional.pad(waveform, (0, target_len - waveform.size(1)))
-                else:
-                    waveform = waveform[:, :target_len]
-
-                waveforms.append(waveform.squeeze(0))
-            waveforms = torch.stack(waveforms).to(device)
-
+        for index, item in enumerate(train_loader):
+            waveforms, labels = item["waveform"].to(device), item["label"].to(device)
+            print(index)
             outputs = model(waveforms)
 
             optimizer.zero_grad()
-            loss = criterion(outputs, labels)
+            # print(outputs)
+            loss = criterion(outputs.squeeze(dim=1), labels.float())
             loss.backward()
             optimizer.step()
 
@@ -66,15 +60,19 @@ def train_model(model, device):
 
             all_preds.extend(preds.cpu().numpy())
             all_labels.extend(labels.cpu().numpy())
-            all_scores.extend(outputs.cpu().numpy())
+            all_scores.extend(outputs.cpu().detach().numpy())
 
         epoch_acc = 100. * correct / total
         epoch_f1 = f1_score(all_labels, all_preds)
         epoch_eer = compute_eer(all_labels, all_scores)
-        loss = running_loss/len(train_loader)
+        loss = running_loss / len(train_loader)
+
+        run["train/acc"].log(epoch_acc)
+        run["train/f1"].log(epoch_f1)
+        run["train/eer"].log(epoch_eer)
+        run["train/loss"].log(loss)
 
         print(f"TRAINING\t EPOCH {epoch} \t ACC {epoch_acc} \t F1-SCORE {epoch_f1} \t EER {epoch_eer} \t LOSS {loss}")
-
 
         # Validate model
         val_res = validte_one_epoch(model=model, val_loader=dev_loader, criterion=criterion, device=device)
@@ -82,6 +80,11 @@ def train_model(model, device):
         val_f1 = val_res["f1"]
         val_eer = val_res["eer"]
         val_loss = val_res["loss"]
+
+        run["val/acc"].log(val_acc)
+        run["val/f1"].log(val_f1)
+        run["val/eer"].log(val_eer)
+        run["val/loss"].log(val_loss)
 
         print(f"VALIDATION\t EPOCH {epoch} \t ACC {val_acc} \t F1-SCORE {val_f1} \t EER {val_eer} \t LOSS {val_loss}")
 

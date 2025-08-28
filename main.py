@@ -1,15 +1,23 @@
 import torch
 from model import EmoDeepfakeDetector
 from recipes.train import train_model
-from config import emo_model_name, df_model_name, dropout_v, checkpoint_path, num_epochs
+from config import emo_model_name, df_model_name, dropout_v, checkpoint_path, num_epochs, rd_seed
 from recipes.test import test
 import os
+from utils import seed_everything
+import neptune
 
+run = neptune.init_run(
+    project="SER/emo-deepfake",
+    api_token="",
+)
+run_id = run["sys/id"].fetch()
+seed_everything(rd_seed)
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 model = EmoDeepfakeDetector(emo_model_name, df_model_name, dropout_v).to(device)
 
-train_model(model, device, emo_model_name, df_model_name)
+train_model(model, device)
 
 last_model = model.load_state_dict(torch.load(os.path.join(checkpoint_path, f"model_epoch_{num_epochs-1}.pth"))['model_state_dict'])
 last_model.eval()

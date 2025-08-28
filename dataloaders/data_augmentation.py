@@ -4,7 +4,6 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import signal
 
-
 def randRange(x1, x2, integer):
     y = np.random.uniform(low=x1, high=x2, size=(1,))
     if integer:
@@ -48,10 +47,17 @@ def filterFIR(x, b):
     xpad = np.pad(x, (0, N), "constant")
     y = signal.lfilter(b, 1, xpad)
     y = y[int(N / 2) : int(y.shape[0] - N / 2)]
+
+    # --- Ensure same length as input ---
+    if len(y) > len(x):
+        y = y[:len(x)]  # crop
+    elif len(y) < len(x):
+        y = np.pad(y, (0, len(x) - len(y)), "constant")  # pad
+
     return y
 
 
-# Linear and non-linear convolutive noise
+
 def LnL_convolutive_noise(
     x,
     N_f,
@@ -68,31 +74,56 @@ def LnL_convolutive_noise(
     maxBiasLinNonLin,
     fs,
 ):
-    y = [0] * x.shape[0]
-    for i in range(0, N_f):
+    # Ensure input is always 2D (batch=1, samples)
+    if x.ndim == 1:
+        x = x[np.newaxis, :]
+
+    y = np.zeros_like(x)
+
+    for i in range(N_f):
         if i == 1:
             minG = minG - minBiasLinNonLin
-            maxG = maxG - maxBiasLinNonLin
-        b = genNotchCoeffs(nBands, minF, maxF, minBW, maxBW, minCoeff, maxCoeff, minG, maxG, fs)
-        y = y + filterFIR(np.power(x, (i + 1)), b)
+            maxG = maxG - minBiasLinNonLin
+
+        b = genNotchCoeffs(
+            nBands, minF, maxF, minBW, maxBW, minCoeff, maxCoeff, minG, maxG, fs
+        )
+
+        y_out = filterFIR(np.power(x, (i + 1)), b)
+
+        # --- enforce same time length (axis=1) ---
+        if y_out.shape[1] > x.shape[1]:
+            y_out = y_out[:, : x.shape[1]]
+        elif y_out.shape[1] < x.shape[1]:
+            y_out = np.pad(y_out, ((0, 0), (0, x.shape[1] - y_out.shape[1])), "constant")
+
+        y = y + y_out
+
+    # Normalize
     y = y - np.mean(y)
     y = normWav(y, 0)
     return y
 
 
+
 # Impulsive signal dependent noise
 def ISD_additive_noise(x, P, g_sd):
-    beta = randRange(0, P, 0)
+    if x.ndim == 1:
+        x = x[np.newaxis, :]
 
-    y = copy.deepcopy(x)
-    x_len = x.shape[0]
-    n = int(x_len * (beta / 100))
+    x_len = x.shape[1]
+    y = np.copy(x)
+
+    n = int(np.round(x_len * P))
     p = np.random.permutation(x_len)[:n]
-    f_r = np.multiply(((2 * np.random.rand(p.shape[0])) - 1), ((2 * np.random.rand(p.shape[0])) - 1))
-    r = g_sd * x[p] * f_r
-    y[p] = x[p] + r
+    f_r = ((2 * np.random.rand(n)) - 1) * ((2 * np.random.rand(n)) - 1)
+
+    r = g_sd * x[0, p] * f_r
+    y[0, p] = x[0, p] + r
+
     y = normWav(y, 0)
     return y
+
 
 
 # Stationary signal independent noise
@@ -137,7 +168,7 @@ class Args:
     maxG: int = 0
     minBiasLinNonLin: int = 5
     maxBiasLinNonLin: int = 20
-    P: int = 10
+    P: int = 0.1
     g_sd: int = 2
     SNRmin: int = 10
     SNRmax: int = 40

@@ -16,13 +16,13 @@ WINDOW_LENGTH = 512
 HOP_LENGTH = 160
 N_MFCC = 30
 
-
 class Wav2Vec2Encoder(nn.Module):
     def __init__(self, freeze_feature_extractor: bool = True, device: str = "cuda"):
         super().__init__()
         self.device = device
 
         self.model = Wav2Vec2Model.from_pretrained("facebook/wav2vec2-xls-r-300m")
+        self.model.to(device)
         self.preprocessor = Wav2Vec2FeatureExtractor.from_pretrained(
             "facebook/wav2vec2-xls-r-300m"
         )
@@ -51,6 +51,7 @@ class WavLMEncoder(nn.Module):
         self.device = device
 
         self.model = WavLMModel.from_pretrained("microsoft/wavlm-base-plus")
+        self.model.to(device)
         self.preprocessor = Wav2Vec2FeatureExtractor.from_pretrained("microsoft/wavlm-base-plus")
         self.freeze_feature_extractor = freeze_feature_extractor
         if self.freeze_feature_extractor:
@@ -77,6 +78,7 @@ class UnispeevchSATEncoder(nn.Module):
         self.device = device
 
         self.model = UniSpeechSatModel.from_pretrained("microsoft/unispeech-sat-base-plus")
+        self.model.to(device)
         self.preprocessor = Wav2Vec2FeatureExtractor.from_pretrained("microsoft/unispeech-sat-base-plus")
         self.freeze_feature_extractor = freeze_feature_extractor
         if self.freeze_feature_extractor:
@@ -101,6 +103,7 @@ class Wav2Vec2BERT(nn.Module):
     def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
         super().__init__()
         self.model = Wav2Vec2BertModel.from_pretrained("facebook/w2v-bert-2.0")
+        self.model.to(device)
         self.preprocessor = AutoFeatureExtractor.from_pretrained(
             "facebook/w2v-bert-2.0"
         )
@@ -129,6 +132,7 @@ class Wav2Vec2_XLSR(nn.Module):
     def __init__(self, freeze_feature_extractor: bool = True, device: str = "cuda"):
         super().__init__()
         self.model = Wav2Vec2Model.from_pretrained("facebook/wav2vec2-large-xlsr-53")
+        self.model.to(device)
         self.preprocessor = AutoFeatureExtractor.from_pretrained(
             "facebook/wav2vec2-large-xlsr-53"
         )
@@ -216,6 +220,7 @@ class EmoWav2VecEncoder(nn.Module):
         self.device = device
 
         self.model = AutoModel.from_pretrained("harshit345/xlsr-wav2vec-speech-emotion-recognition")
+        self.model.to(device)
         self.preprocessor = Wav2Vec2FeatureExtractor.from_pretrained(
             "harshit345/xlsr-wav2vec-speech-emotion-recognition")
         self.freeze_feature_extractor = freeze_feature_extractor
@@ -261,31 +266,4 @@ class Emotion2VecEncoder(nn.Module):
 
         return x
 
-
-if __name__ == "__main__":
-    device = "cpu"
-    x = torch.randn(1, 16000)
-    model = Wav2Vec2Encoder(device=device)
-    print(model(x).shape)
-
-    model = Wav2Vec2BERT(device=device)
-    print(model(x).shape)
-
-    model = Wav2Vec2_XLSR(device=device)
-    print(model(x).shape)
-
-    model = MFCCDoubleDelta(device=device)
-    print(model(x).shape)
-
-    model = EmoWav2VecEncoder(device=device)
-    print(model(x).shape)
-
-    model = Emotion2VecEncoder(device=device)
-    print(model(x).shape)
-
-    model = WavLMEncoder(device=device)
-    print(model(x).shape)
-
-    model = UnispeevchSATEncoder(device=device)
-    print(model(x).shape)
 

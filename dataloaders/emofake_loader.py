@@ -7,7 +7,6 @@ import torch
 from data_augmentation import apply_augmentation
 import random
 
-
 class EmoFakeDataset(Dataset):
     def __init__(self, root, speaker_gender_map=None, source_map = None, subset=None, aug=False):
 
@@ -93,6 +92,7 @@ class EmoFakeDataset(Dataset):
 
         sample = {
             "path": audio_path,
+            "waveform": waveform,
             "speaker_id": speaker_id,
             "gender": gender,
             "source_emotion": source_emotion.lower(),

@@ -1,6 +1,5 @@
 import torch.nn as nn
 import torch.nn.functional as F
-
 from encoders.feature_extractors import MFCCDoubleDelta, Wav2Vec2_XLSR, Wav2Vec2Encoder, EmoWav2VecEncoder, Emotion2VecEncoder, WavLMEncoder, UnispeevchSATEncoder
 
 class EmoDeepfakeDetector(nn.Module):
@@ -64,21 +63,26 @@ class EmoDeepfakeDetector(nn.Module):
 
     def forward(self, wav):
 
-        emo_embd = self.emo_model(wav)
-        df_embd = self.df_model(wav)
+        emo_emb = self.emo_model(wav).to(device)
+        df_emb = self.df_model(wav).to(device)
+        if emo_emb.dim() == 3:
+            emo_emb = emo_emb.mean(dim=1)
+        if df_emb.dim() == 3:
+            df_emb = df_emb.mean(dim=1)
 
-        emo_embd = F.normalize(emo_embd, p=2, dim=1)
-        df_embd = F.normalize(df_embd, p=2, dim=1)
+        emo_emb = F.normalize(emo_emb, p=2, dim=1)
+        df_emb = F.normalize(df_emb, p=2, dim=1)
 
         # Cross-attention
         # Q, K, V
-        emo_embd = self.emo_projection(emo_embd)
-        emo_embd = emo_embd.view(emo_embd.shape[0], 4, self.df_size // 4)
-        df_embd = df_embd.view(emo_embd.shape[0], 4, self.df_size // 4)
+        emo_emb = self.emo_projection(emo_emb)
+        emo_emb = emo_emb.view(emo_emb.shape[0], 4, self.df_size // 4)
+        df_emb = df_emb.view(emo_emb.shape[0], 4, self.df_size // 4)
 
-        embd, attn_output_weights = self.cross_attention(df_embd, emo_embd, emo_embd)
-        embd = embd.reshape(emo_embd.shape[0], self.df_size)
+        emb, attn_output_weights = self.cross_attention(df_emb, emo_emb, emo_emb)
+        emb = emb.reshape(emo_emb.shape[0], self.df_size)
 
-        x = self.head(embd)
+        x = self.head(emb)
 
         return x
+
