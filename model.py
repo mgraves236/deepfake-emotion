@@ -1,10 +1,15 @@
 import torch.nn as nn
 import torch.nn.functional as F
-from encoders.feature_extractors import MFCCDoubleDelta, Wav2Vec2_XLSR, Wav2Vec2Encoder, EmoWav2VecEncoder, Emotion2VecEncoder, WavLMEncoder, UnispeevchSATEncoder
+
+from encoders.feature_extractors import (Emotion2VecEncoder, EmoWav2VecEncoder,
+                                         MFCCDoubleDelta, UnispeevchSATEncoder,
+                                         Wav2Vec2_XLSR, Wav2Vec2Encoder,
+                                         WavLMEncoder)
+
 
 class EmoDeepfakeDetector(nn.Module):
-    def __init__(self, emo_model_name, df_model_name, dropout_v, device: str = "cuda"):
-        super(EmoDeepfakeDetector, self).__init__()
+    def __init__(self, emo_model_name: str, df_model_name: str, dropout_v: float, device: str = "cuda"):
+        super().__init__()
         self.emo_model_name = emo_model_name
         self.df_model_name = df_model_name
         self.device = device
@@ -23,13 +28,13 @@ class EmoDeepfakeDetector(nn.Module):
         # Deepfake detection model
         match df_model_name:
             case "wav2vec":
-                self.df_size = 1024 # T x 1024
+                self.df_size = 1024  # T x 1024
                 self.df_model = Wav2Vec2Encoder(device=device)
             case "wav2vec-xlsr":
                 self.df_size = 1024
                 self.df_model = Wav2Vec2_XLSR(device=device)
             case "wavlm":
-                self.df_size = 768 # T x 768
+                self.df_size = 768  # T x 768
                 self.df_model = WavLMEncoder(device=device)
             case "unispeech-sat":
                 self.df_size = 768  # T x 768
@@ -40,7 +45,7 @@ class EmoDeepfakeDetector(nn.Module):
             case _:
                 raise ValueError(f"Invalid deepfake detection model name: {df_model_name}")
 
-        self.head = nn.Sequential (
+        self.head = nn.Sequential(
             nn.Linear(self.df_size, 1024),
             nn.ReLU(),
             nn.Dropout(dropout_v),
@@ -51,16 +56,15 @@ class EmoDeepfakeDetector(nn.Module):
             nn.ReLU(),
             nn.Dropout(dropout_v),
             nn.Linear(256, 1),
-            nn.Sigmoid()
         )
 
         self.emo_projection = nn.Linear(self.emo_size, self.df_size)
 
-        self.cross_attention = nn.MultiheadAttention(embed_dim=self.df_size // 4, num_heads=1, batch_first=True,
-                                                     dropout=dropout_v)
+        self.cross_attention = nn.MultiheadAttention(
+            embed_dim=self.df_size // 4, num_heads=1, batch_first=True, dropout=dropout_v
+        )
 
         self.dropout = nn.Dropout(dropout_v)
-
 
     def forward(self, wav):
 
@@ -86,4 +90,3 @@ class EmoDeepfakeDetector(nn.Module):
         x = self.head(emb)
 
         return x
-

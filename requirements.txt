@@ -4,6 +4,7 @@ numpy<2
 pandas
 tqdm
 transformers
+pyyaml
 datasets==3.6.*
 pyarrow<16
 modelscope>=1.29.1

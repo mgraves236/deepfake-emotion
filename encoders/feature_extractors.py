@@ -1,20 +1,20 @@
 import torch
 import torch.nn as nn
-from transformers import Wav2Vec2Model, Wav2Vec2FeatureExtractor, AutoFeatureExtractor, Wav2Vec2BertModel, WavLMModel, UniSpeechSatModel
-from torch import Tensor
 import torchaudio
-from huggingface_hub import hf_hub_download
-from speechbrain.inference.speaker import EncoderClassifier
-from transformers import AutoConfig, Wav2Vec2FeatureExtractor, AutoModel
-from modelscope.models import Model
 from modelscope.pipelines import pipeline
 from modelscope.utils.constant import Tasks
+from torch import Tensor
+from transformers import (AutoFeatureExtractor, AutoModel, UniSpeechSatModel,
+                          Wav2Vec2BertModel, Wav2Vec2FeatureExtractor,
+                          Wav2Vec2Model, WavLMModel)
+
 from utils import suppress_output
 
 SAMPLING_RATE = 16_000
 WINDOW_LENGTH = 512
 HOP_LENGTH = 160
 N_MFCC = 30
+
 
 class Wav2Vec2Encoder(nn.Module):
     def __init__(self, freeze_feature_extractor: bool = True, device: str = "cuda"):
@@ -23,9 +23,7 @@ class Wav2Vec2Encoder(nn.Module):
 
         self.model = Wav2Vec2Model.from_pretrained("facebook/wav2vec2-xls-r-300m")
         self.model.to(device)
-        self.preprocessor = Wav2Vec2FeatureExtractor.from_pretrained(
-            "facebook/wav2vec2-xls-r-300m"
-        )
+        self.preprocessor = Wav2Vec2FeatureExtractor.from_pretrained("facebook/wav2vec2-xls-r-300m")
         self.freeze_feature_extractor = freeze_feature_extractor
         if self.freeze_feature_extractor:
             for p in self.model.parameters():
@@ -104,9 +102,7 @@ class Wav2Vec2BERT(nn.Module):
         super().__init__()
         self.model = Wav2Vec2BertModel.from_pretrained("facebook/w2v-bert-2.0")
         self.model.to(device)
-        self.preprocessor = AutoFeatureExtractor.from_pretrained(
-            "facebook/w2v-bert-2.0"
-        )
+        self.preprocessor = AutoFeatureExtractor.from_pretrained("facebook/w2v-bert-2.0")
         self.freeze_encoder = freeze_encoder
         self.device = device
 
@@ -115,9 +111,7 @@ class Wav2Vec2BERT(nn.Module):
                 p.requires_grad_(False)
 
     def forward(self, x: Tensor, sample_rate: int = 16_000):
-        x_pp = self.preprocessor(
-            x.cpu().numpy(), sampling_rate=sample_rate, return_tensors="pt"
-        )
+        x_pp = self.preprocessor(x.cpu().numpy(), sampling_rate=sample_rate, return_tensors="pt")
         x_pp = x_pp.to(self.device)
         # self.model.to(device)
         x = self.model(**x_pp)
@@ -133,9 +127,7 @@ class Wav2Vec2_XLSR(nn.Module):
         super().__init__()
         self.model = Wav2Vec2Model.from_pretrained("facebook/wav2vec2-large-xlsr-53")
         self.model.to(device)
-        self.preprocessor = AutoFeatureExtractor.from_pretrained(
-            "facebook/wav2vec2-large-xlsr-53"
-        )
+        self.preprocessor = AutoFeatureExtractor.from_pretrained("facebook/wav2vec2-large-xlsr-53")
         self.freeze_feature_extractor = freeze_feature_extractor
         self.device = device
 
@@ -144,9 +136,7 @@ class Wav2Vec2_XLSR(nn.Module):
                 p.requires_grad_(False)
 
     def forward(self, x: Tensor, sample_rate: int = 16_000):
-        x_pp = self.preprocessor(
-            x.cpu().numpy(), sampling_rate=sample_rate, return_tensors="pt"
-        )
+        x_pp = self.preprocessor(x.cpu().numpy(), sampling_rate=sample_rate, return_tensors="pt")
         x_pp = x_pp.to(self.device)
         x = self.model(**x_pp)
         return x.last_hidden_state
@@ -158,12 +148,12 @@ class Wav2Vec2_XLSR(nn.Module):
 
 class MFCC(nn.Module):
     def __init__(
-            self,
-            sampling_rate: int = SAMPLING_RATE,
-            win_length: int = WINDOW_LENGTH,
-            hop_length: int = HOP_LENGTH,
-            n_mfcc: int = N_MFCC,
-            device: str = "cuda",
+        self,
+        sampling_rate: int = SAMPLING_RATE,
+        win_length: int = WINDOW_LENGTH,
+        hop_length: int = HOP_LENGTH,
+        n_mfcc: int = N_MFCC,
+        device: str = "cuda",
     ):
         super().__init__()
         self.n_mfcc = n_mfcc
@@ -189,12 +179,12 @@ class MFCC(nn.Module):
 
 class MFCCDoubleDelta(MFCC):
     def __init__(
-            self,
-            sampling_rate: int = SAMPLING_RATE,
-            win_length: int = WINDOW_LENGTH,
-            hop_length: int = HOP_LENGTH,
-            n_mfcc: int = 30,
-            device: str = "cuda",
+        self,
+        sampling_rate: int = SAMPLING_RATE,
+        win_length: int = WINDOW_LENGTH,
+        hop_length: int = HOP_LENGTH,
+        n_mfcc: int = 30,
+        device: str = "cuda",
     ):
         super().__init__(sampling_rate, win_length, hop_length, n_mfcc, device)
         self.delta_fn = torchaudio.transforms.ComputeDeltas(
@@ -222,7 +212,8 @@ class EmoWav2VecEncoder(nn.Module):
         self.model = AutoModel.from_pretrained("harshit345/xlsr-wav2vec-speech-emotion-recognition")
         self.model.to(device)
         self.preprocessor = Wav2Vec2FeatureExtractor.from_pretrained(
-            "harshit345/xlsr-wav2vec-speech-emotion-recognition")
+            "harshit345/xlsr-wav2vec-speech-emotion-recognition"
+        )
         self.freeze_feature_extractor = freeze_feature_extractor
         if self.freeze_feature_extractor:
             for p in self.model.parameters():
@@ -261,9 +252,7 @@ class Emotion2VecEncoder(nn.Module):
             outputs = self.model(input=inputs_processed, granularity="utterance", extract_embedding=True)
         emb = []
         for output in outputs:
-            emb.append(torch.tensor(output['feats']))
+            emb.append(torch.tensor(output["feats"]))
         x = torch.stack(emb)
 
         return x
-
-

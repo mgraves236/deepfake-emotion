@@ -1,8 +1,8 @@
-import copy
 from dataclasses import dataclass
 
 import numpy as np
 from scipy import signal
+
 
 def randRange(x1, x2, integer):
     y = np.random.uniform(low=x1, high=x2, size=(1,))
@@ -50,12 +50,11 @@ def filterFIR(x, b):
 
     # --- Ensure same length as input ---
     if len(y) > len(x):
-        y = y[:len(x)]  # crop
+        y = y[: len(x)]  # crop
     elif len(y) < len(x):
         y = np.pad(y, (0, len(x) - len(y)), "constant")  # pad
 
     return y
-
 
 
 def LnL_convolutive_noise(
@@ -85,9 +84,7 @@ def LnL_convolutive_noise(
             minG = minG - minBiasLinNonLin
             maxG = maxG - minBiasLinNonLin
 
-        b = genNotchCoeffs(
-            nBands, minF, maxF, minBW, maxBW, minCoeff, maxCoeff, minG, maxG, fs
-        )
+        b = genNotchCoeffs(nBands, minF, maxF, minBW, maxBW, minCoeff, maxCoeff, minG, maxG, fs)
 
         y_out = filterFIR(np.power(x, (i + 1)), b)
 
@@ -103,7 +100,6 @@ def LnL_convolutive_noise(
     y = y - np.mean(y)
     y = normWav(y, 0)
     return y
-
 
 
 # Impulsive signal dependent noise
@@ -123,7 +119,6 @@ def ISD_additive_noise(x, P, g_sd):
 
     y = normWav(y, 0)
     return y
-
 
 
 # Stationary signal independent noise
