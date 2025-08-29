@@ -7,6 +7,7 @@ class EmoDeepfakeDetector(nn.Module):
         super(EmoDeepfakeDetector, self).__init__()
         self.emo_model_name = emo_model_name
         self.df_model_name = df_model_name
+        self.device = device
 
         # Emotion recognition model
         match emo_model_name:
@@ -63,8 +64,8 @@ class EmoDeepfakeDetector(nn.Module):
 
     def forward(self, wav):
 
-        emo_emb = self.emo_model(wav).to(device)
-        df_emb = self.df_model(wav).to(device)
+        emo_emb = self.emo_model(wav).to(self.device)
+        df_emb = self.df_model(wav).to(self.device)
         if emo_emb.dim() == 3:
             emo_emb = emo_emb.mean(dim=1)
         if df_emb.dim() == 3:

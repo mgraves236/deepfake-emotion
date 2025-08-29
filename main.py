@@ -11,7 +11,7 @@ from neptune_config import run
 seed_everything(rd_seed)
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-model = EmoDeepfakeDetector(emo_model_name, df_model_name, dropout_v).to(device)
+model = EmoDeepfakeDetector(emo_model_name, df_model_name, dropout_v, device).to(device)
 run_id = run["sys/id"].fetch()
 
 train_model(model, device, run)

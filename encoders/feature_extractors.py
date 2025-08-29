@@ -248,7 +248,7 @@ class Emotion2VecEncoder(nn.Module):
         super().__init__()
         self.device = device
 
-        self.model = pipeline(task=Tasks.emotion_recognition, model="iic/emotion2vec_base", device=device)
+        self.model = pipeline(task=Tasks.emotion_recognition, model="iic/emotion2vec_base", device="cuda")
         self.freeze_feature_extractor = freeze_feature_extractor
 
     def forward(self, x: torch.Tensor, sr: int = 16_000):

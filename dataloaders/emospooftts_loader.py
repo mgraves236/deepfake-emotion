@@ -4,7 +4,7 @@ import random
 from config import rd_seed, label_mapping, target_sr, target_len_s, aug_prob, rawboost_algo
 import torchaudio
 import torch
-from data_augmentation import apply_augmentation
+from dataloaders.data_augmentation import apply_augmentation
 import random
 
 class EmoSpoofTTSDataset(Dataset):

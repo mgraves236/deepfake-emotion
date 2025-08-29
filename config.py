@@ -1,6 +1,6 @@
-emofake_dir = './deepfake-emotion/datasets/emofake'
-emospooftts_dir = './deepfake-emotion/datasets/EmoSpoof-TTS'
-esd_dir = './deepfake-emotion/datasets/esd/Emotion Speech Dataset'
+emofake_dir = './datasets/emofake'
+emospooftts_dir = './datasets/EmoSpoof-TTS'
+esd_dir = './datasets/esd/Emotion Speech Dataset'
 
 # Choose upstream model (frontend) for emotion embeddings
 emo_model_array = ["emotion2vec", "wav2vec"]
@@ -32,7 +32,7 @@ rd_seed = seeds[0]
 
 # Checkpoint config
 save_interval = 10
-checkpoint_path = "./deepfake-emotion/checkpoints"
+checkpoint_path = "./checkpoints"
 
 # Dataset mapping
 label_mapping = {"spoof": 0, "bonafide": 1}

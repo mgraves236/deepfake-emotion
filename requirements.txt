@@ -1,6 +1,10 @@
 torch==2.6.0
 torchaudio
-numpy
+numpy<2
 pandas
 tqdm
 transformers
+datasets==3.6.*
+pyarrow<16
+modelscope>=1.29.1
+funasr

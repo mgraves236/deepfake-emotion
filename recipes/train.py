@@ -8,9 +8,9 @@ from torch.utils.data import DataLoader
 import torchaudio
 from utils import compute_eer
 from sklearn.metrics import f1_score
-from validate import validte_one_epoch
+from recipes.validate import validte_one_epoch
 import os
-from test import test
+from recipes.test import test
 
 def train_model(model, device, run):
     if dataset_name == "emofake":
