@@ -5,7 +5,7 @@ import torch
 import torchaudio
 from torch.utils.data import Dataset
 
-from datasets.data_augmentation import apply_augmentation
+from dataloaders.data_augmentation import apply_augmentation
 
 
 class EmoSpoofTTSDataset(Dataset):

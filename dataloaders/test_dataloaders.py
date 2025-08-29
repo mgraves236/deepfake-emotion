@@ -1,7 +1,7 @@
 from config import emospooftts_dir, emospooftts_split, esd_dir, esd_gendermap
 from torch.utils.data import DataLoader
 
-from datasets.emospooftts_loader import EmoSpoofTTSDataset
+from dataloaders.emospooftts_loader import EmoSpoofTTSDataset
 from utils import get_logger
 
 logger = get_logger("test_dataloaders")

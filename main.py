@@ -2,6 +2,7 @@ import argparse
 import os
 import shutil
 from pathlib import Path
+from sys import flags
 
 import torch
 import torch.nn as nn
@@ -11,7 +12,7 @@ from neptune_config import run
 from sklearn.metrics import f1_score
 from torch.utils.data import DataLoader
 
-import datasets
+import dataloaders
 from model import EmoDeepfakeDetector
 from recipes.test import test
 from recipes.validate import validate_one_epoch
@@ -40,9 +41,9 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict):
     save_interval = config["training"]["save_interval"]
     checkpoint_path = config["checkpoint"]["path"]
 
-    train_dataset, dev_dataset, test_dataset = datasets.get_dataset(config)
+    train_dataset, dev_dataset, test_dataset = dataloaders.get_dataset(config)
 
-    logger.info("Loaded datasets")
+    logger.info("Loaded dataloaders")
     logger.info("Train dataset size: %d", len(train_dataset))
     logger.info("Dev dataset size: %d", len(dev_dataset))
     logger.info("Test dataset size: %d", len(test_dataset))
@@ -70,7 +71,7 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict):
     )
 
     criterion = nn.BCEWithLogitsLoss()
-    optimizer = optim.Adam(model.parameters(), lr=config["training"]["learning_rate"])
+    optimizer = optim.Adam(model.parameters(), lr=float(config["training"]["learning_rate"]))
 
     # Training Loop
     for epoch in range(num_epochs):
@@ -212,8 +213,8 @@ if __name__ == "__main__":
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     logger.info("Using device: %s", device)
 
-    emo_model_name = config["emo_model"]["selected"]
-    df_model_name = config["df_model"]["selected"]
+    emo_model_name = config["emo_model"]["name"]
+    df_model_name = config["df_model"]["name"]
     dropout_v = config["training"]["dropout_v"]
     rd_seed = config["training"]["rd_seed"]
 

@@ -1,7 +1,7 @@
 from torch.utils.data import Dataset
 
-from datasets.emofake_loader import EmoFakeDataset
-from datasets.emospooftts_loader import EmoSpoofTTSDataset
+from dataloaders.emofake_loader import EmoFakeDataset
+from dataloaders.emospooftts_loader import EmoSpoofTTSDataset
 
 
 def get_dataset(config: dict) -> tuple[Dataset, Dataset, Dataset]:

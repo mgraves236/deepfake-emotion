@@ -1,6 +1,6 @@
-emofake_dir: "./deepfake-emotion/datasets/emofake"
-emospooftts_dir: "./deepfake-emotion/datasets/EmoSpoof-TTS"
-esd_dir: "./deepfake-emotion/datasets/esd/Emotion Speech Dataset"
+emofake_dir: "./datasets/emofake"
+emospooftts_dir: "./datasets/EmoSpoof-TTS"
+esd_dir: "./datasets/esd/Emotion Speech Dataset"
 
 emo_model:
   name: "emotion2vec" # ["emotion2vec", "wav2vec"]
