@@ -35,7 +35,7 @@ class EmoSpoofTTSDataset(Dataset):
                 if os.path.isdir(os.path.join(root, "CosyVoice", "CosyVoice", d))
             ]
         )
-        rng = random.Random(config["dataset"]["rd_seed"])
+        rng = random.Random(config["training"]["rd_seed"])
         rng.shuffle(speakers)
         n_train = 4
         n_dev = 2
@@ -75,7 +75,7 @@ class EmoSpoofTTSDataset(Dataset):
                         esd_uttr_id = esd_id.split("_")[1]
                         meta = self.metadata_map.get(esd_id, {})
                         entry = {
-                            "path": os.path.join(spk_dir, filename),
+                            "path": os.path.join(emo_dir, filename),
                             "speaker_id": spk,
                             "gender": self.speaker_gender_map.get(spk, "-"),
                             "language": "english",
