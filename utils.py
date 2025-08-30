@@ -23,6 +23,15 @@ def get_logger(name: str | None = None) -> logging.Logger:
         )
         handler.setFormatter(formatter)
         logger.addHandler(handler)
+
+        os.makedirs('./logs', exist_ok=True)
+        job_id = os.environ.get("SLURM_JOB_ID", "nojob")
+        log_path = os.path.join('./logs', f"{logger_name}_{job_id}.log")
+
+        fh = logging.FileHandler(log_path)
+        fh.setFormatter(formatter)
+        logger.addHandler(fh)
+
         logger.propagate = False
 
     return logger

@@ -14,9 +14,9 @@ def test(model, test_loader, criterion, device):
 
         loss = criterion(outputs.squeeze(dim=1), labels.float())
         running_loss += loss.item()
-        preds = (torch.sigmoid(outputs) + 0.5).int()
-        correct += (preds == labels.int()).sum().item()
-        total += labels.size(0)
+        preds = (torch.sigmoid(outputs.squeeze(dim=1)) + 0.5).int()
+        correct += (preds == labels).sum()
+        total += labels.numel()
 
         all_preds.extend(preds.cpu().numpy())
         all_labels.extend(labels.cpu().numpy())
