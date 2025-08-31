@@ -19,7 +19,10 @@ from recipes.validate import validate_one_epoch
 from utils import compute_eer, get_logger, seed_everything
 
 logger = get_logger()
-
+#
+# def worker_init_fn(worker_id):
+#     worker_logger = get_logger(f"worker_{worker_id}")
+#     worker_logger.info(f"Worker {worker_id} initialized")
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="EmoDeepfakeDetector Training Script")
@@ -33,8 +36,7 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def train_and_test_model(model: nn.Module, device: str, run, config: dict):
-    logger = get_logger("train")
+def train_and_test_model(model: nn.Module, device: str, run, config: dict, logger):
 
     # Extract config values
     num_epochs = config["training"]["num_epochs"]
@@ -53,21 +55,21 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict):
         batch_size=config["training"]["batch_size"],
         shuffle=True,
         num_workers=config["training"]["num_workers"],
-        pin_memory=True,
+        pin_memory=True
     )
     dev_loader = DataLoader(
         dev_dataset,
         batch_size=config["training"]["batch_size"],
         shuffle=False,
         num_workers=config["training"]["num_workers"],
-        pin_memory=True,
+        pin_memory=True
     )
     test_loader = DataLoader(
         test_dataset,
         batch_size=config["training"]["batch_size"],
         shuffle=False,
         num_workers=config["training"]["num_workers"],
-        pin_memory=True,
+        pin_memory=True
     )
 
     criterion = nn.BCEWithLogitsLoss()
@@ -227,5 +229,5 @@ if __name__ == "__main__":
     model = EmoDeepfakeDetector(emo_model_name, df_model_name, dropout_v).to(device)
 
     logger.info("Starting training and testing...")
-    train_and_test_model(model, device, run, config)
+    train_and_test_model(model, device, run, config, logger)
     logger.info("Training and testing finished.")
