@@ -19,10 +19,7 @@ from recipes.validate import validate_one_epoch
 from utils import compute_eer, get_logger, seed_everything
 
 logger = get_logger()
-#
-# def worker_init_fn(worker_id):
-#     worker_logger = get_logger(f"worker_{worker_id}")
-#     worker_logger.info(f"Worker {worker_id} initialized")
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="EmoDeepfakeDetector Training Script")
@@ -169,7 +166,7 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict, logge
     checkpoint = torch.load(os.path.join(checkpoint_path, run_id, f"model_epoch_{num_epochs - 1}.pth"))
     model.load_state_dict(checkpoint["model_state_dict"])
     model.eval()
-    test_res_last = test(model, test_loader, device)
+    test_res_last = test(model=model, test_loader=test_loader, criterion=criterion, device=device)
     test_last_acc = test_res_last["acc"]
     test_last_f1 = test_res_last["f1"]
     test_last_eer = test_res_last["eer"]
@@ -180,7 +177,7 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict, logge
     checkpoint = torch.load(os.path.join(checkpoint_path, run_id, f"model_best.pth"))
     model.load_state_dict(checkpoint["model_state_dict"])
     model.eval()
-    test_res_best = test(model, test_loader, device)
+    test_res_best = test(model=model, test_loader=test_loader, criterion=criterion, device=device)
     test_best_acc = test_res_best["acc"]
     test_best_f1 = test_res_best["f1"]
     test_best_eer = test_res_best["eer"]
