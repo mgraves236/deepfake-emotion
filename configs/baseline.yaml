@@ -11,6 +11,11 @@ df_model:
 dataset:
   name: "emofake" # ["emofake", "emospooftts"]
 
+# When using emofake specify trainig language and testing langauge
+language:
+  train: "English"  # [Chinese, English]
+  test: "English" # [Chinese, English]
+
 audio:
   target_sr: 16000
   target_len_s: 4

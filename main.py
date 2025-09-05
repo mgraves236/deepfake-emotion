@@ -72,6 +72,7 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict, logge
     criterion = nn.BCEWithLogitsLoss()
     optimizer = optim.Adam(model.parameters(), lr=float(config["training"]["learning_rate"]))
 
+
     # Training Loop
     for epoch in range(num_epochs):
         all_preds, all_labels, all_scores = [], [], []
@@ -223,7 +224,9 @@ if __name__ == "__main__":
         df_model_name,
         dropout_v,
     )
+
     model = EmoDeepfakeDetector(emo_model_name, df_model_name, dropout_v).to(device)
+
 
     logger.info("Starting training and testing...")
     train_and_test_model(model, device, run, config, logger)
