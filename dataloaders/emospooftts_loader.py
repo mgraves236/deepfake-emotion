@@ -142,7 +142,7 @@ class EmoSpoofTTSDataset(Dataset):
             waveform = waveform[:, :target_len]
 
         if self.aug and random.random() < self.aug_prob:
-            apply_augmentation(waveform=waveform, sr=self.target_sr, algorithm=self.rawboost_algo)
+            waveform = apply_augmentation(waveform=waveform, sr=self.target_sr, algorithm=self.rawboost_algo)
 
         sample = {
             "waveform": waveform,

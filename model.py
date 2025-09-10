@@ -46,13 +46,10 @@ class EmoDeepfakeDetector(nn.Module):
                 raise ValueError(f"Invalid deepfake detection model name: {df_model_name}")
 
         self.head = nn.Sequential(
-            nn.Linear(self.df_size, 1024),
+            nn.Linear(self.df_size, 256),
             nn.ReLU(),
             nn.Dropout(dropout_v),
-            nn.Linear(1024, 512),
-            nn.ReLU(),
-            nn.Dropout(dropout_v),
-            nn.Linear(512, 256),
+            nn.Linear(256, 256),
             nn.ReLU(),
             nn.Dropout(dropout_v),
             nn.Linear(256, 1),
