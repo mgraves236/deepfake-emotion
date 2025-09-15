@@ -218,14 +218,24 @@ if __name__ == "__main__":
     dropout_v = config["training"]["dropout_v"]
     rd_seed = config["training"]["rd_seed"]
 
+    fusion_type = config["fusion"]
+
     logger.info(
         "Initializing EmoDeepfakeDetector with emo_model_name='%s', df_model_name='%s', dropout_v=%.3f",
         emo_model_name,
         df_model_name,
         dropout_v,
     )
-
-    model = EmoDeepfakeDetector(emo_model_name, df_model_name, dropout_v).to(device)
+    match df_model_name:
+        case "rawnet2":
+            model = EmoDeepfakeDetector(fusion=fusion_type, emo_model_name=emo_model_name, df_model_name=df_model_name, dropout_v=dropout_v, checkpoint_path=config["pretrained_checkpoints"]["rawnet2"]).to(device)
+        case "rawnet2-rawboost":
+            model = EmoDeepfakeDetector(fusion=fusion_type, emo_model_name=emo_model_name, df_model_name=df_model_name, dropout_v=dropout_v, checkpoint_path=config["pretrained_checkpoints"]["rawnet2-rawboost"]).to(device)
+        case "wav2vec-bert-assist":
+            model = EmoDeepfakeDetector(fusion=fusion_type, emo_model_name=emo_model_name, df_model_name=df_model_name, dropout_v=dropout_v,
+                                checkpoint_path=config["pretrained_checkpoints"]["wav2vec-bert-assist"]).to(device)
+        case _:
+            model = EmoDeepfakeDetector(fusion=fusion_type, emo_model_name=emo_model_name, df_model_name=df_model_name, dropout_v=dropout_v).to(device)
 
 
     logger.info("Starting training and testing...")

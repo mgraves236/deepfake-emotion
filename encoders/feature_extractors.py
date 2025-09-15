@@ -9,6 +9,8 @@ from transformers import (AutoFeatureExtractor, AutoModel, UniSpeechSatModel,
                           Wav2Vec2Model, WavLMModel)
 
 from utils import suppress_output
+from encoders.rawnet2 import RawNet
+from copy import deepcopy
 
 SAMPLING_RATE = 16_000
 WINDOW_LENGTH = 512
@@ -144,6 +146,40 @@ class Wav2Vec2_XLSR(nn.Module):
     @property
     def output_dim(self) -> int:
         return self.model.config.hidden_size
+
+
+
+class RawNet2Encoder(nn.Module):
+    def __init__(self, freeze_feature_extractor: bool = True,  checkpoint_path: str = '', device: str = "cuda"):
+        super().__init__()
+        self.device = device
+        self.freeze_feature_extractor = freeze_feature_extractor
+
+        RAW_NET_CONFIG = {
+            "nb_samp": 64600,
+            "first_conv": 1024,  # no. of filter coefficients
+            "in_channels": 1,  # no. of filters channel in residual blocks
+            "filts": [20, [20, 20], [20, 128], [128, 128]],
+            "blocks": [2, 4],
+            "nb_fc_node": 1024,
+            "gru_node": 1024,
+            "nb_gru_layer": 3,
+            "nb_classes": 1,
+        }
+        self.model = RawNet(deepcopy(RAW_NET_CONFIG), device=device)
+        checkpoint = torch.load(checkpoint_path, weights_only=True)
+        self.model.load_state_dict(checkpoint["model_state_dict"])
+
+        if self.freeze_feature_extractor:
+            for p in self.model.parameters():
+                p.requires_grad_(False)
+
+    def forward(self, x: torch.Tensor):
+
+        x = x.to(self.device)
+        emb, out = self.model(x)
+        return emb
+
 
 
 class MFCC(nn.Module):

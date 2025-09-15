@@ -8,6 +8,7 @@ import torch
 from scipy.interpolate import interp1d
 from scipy.optimize import brentq
 from sklearn.metrics import roc_curve
+import torch.nn as nn
 
 
 def get_logger(name: str | None = None) -> logging.Logger:
@@ -58,3 +59,14 @@ def seed_everything(seed=42):
     torch.manual_seed(seed)
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
+
+
+class FiLMFusion(nn.Module):
+    def __init__(self, df_size, emo_size):
+        super().__init__()
+        self.film_gen = nn.Linear(emo_size, 2 * df_size)
+
+    def forward(self, df_emb, emo_emb):
+        gamma_beta = self.film_gen(emo_emb)
+        gamma, beta = gamma_beta.chunk(2, dim=-1)
+        return gamma * df_emb + beta

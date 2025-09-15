@@ -6,10 +6,12 @@ emo_model:
   name: "emotion2vec" # ["emotion2vec", "wav2vec"]
 
 df_model:
-  name: "wav2vec" # ["wav2vec", "wavlm", "lfcc", "unispeech-sat"]
+  name: "rawnet2" # ["wav2vec", "wavlm", "lfcc", "unispeech-sat", "rawnet2", rawnet2-rawboost", "wav2vec-bert-assist"]
+
+fusion: "crossattention" # ["crossattention", "concat", "concat-add", "film", "gate", "coattention"]
 
 dataset:
-  name: "emofake" # ["emofake", "emospooftts"]
+  name: "emospooftts" # ["emofake", "emospooftts"]
 
 # When using emofake specify trainig language and testing langauge
 language:
@@ -35,10 +37,15 @@ training:
 checkpoint:
   path: "/lustre/pd03/hpc-maggol5711-1754073716/deepfake-emotion/checkpoints"
 
+pretrained_checkpoints:
+  rawnet2: "/lustre/pd03/hpc-maggol5711-1754073716/encoders/checkpoints/rawnet2/checkpoint_best__epoch_4__val_loss_0.0421.pt"
+  rawnet2-rawboost: "/lustre/pd03/hpc-maggol5711-1754073716/encoders/checkpoints/rawnet2-augment-rawboost20_/checkpoint_best__epoch_4__val_loss_0.0443.pt"
+  wav2vec-bert-assist: "/lustre/pd03/hpc-maggol5711-1754073716/encoders/checkpoints/w2vbert_aasist-finetune/checkpoint_best__epoch_4__val_loss_0.0476-001-001.pt"
+
 dataset_mapping:
   label_mapping:
-    spoof: 0
-    bonafide: 1
+    spoof: 1
+    bonafide: 0
 
   esd_gendermap:
     "0006": "m"
