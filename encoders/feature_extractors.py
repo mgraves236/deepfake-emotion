@@ -10,6 +10,7 @@ from transformers import (AutoFeatureExtractor, AutoModel, UniSpeechSatModel,
 
 from utils import suppress_output
 from encoders.rawnet2 import RawNet
+from encoders.assist import W2V2Bert_AASIST
 from copy import deepcopy
 
 SAMPLING_RATE = 16_000
@@ -167,6 +168,28 @@ class RawNet2Encoder(nn.Module):
             "nb_classes": 1,
         }
         self.model = RawNet(deepcopy(RAW_NET_CONFIG), device=device)
+        checkpoint = torch.load(checkpoint_path, weights_only=True)
+        self.model.load_state_dict(checkpoint["model_state_dict"])
+
+        if self.freeze_feature_extractor:
+            for p in self.model.parameters():
+                p.requires_grad_(False)
+
+    def forward(self, x: torch.Tensor):
+
+        x = x.to(self.device)
+        emb, out = self.model(x)
+        return emb
+
+
+
+class W2VBertAssistEncoder(nn.Module):
+    def __init__(self, freeze_feature_extractor: bool = True,  checkpoint_path: str = '', device: str = "cuda"):
+        super().__init__()
+        self.device = device
+        self.freeze_feature_extractor = freeze_feature_extractor
+
+        self.model = W2V2Bert_AASIST(freeze_encoder = self.freeze_feature_extractor, device=device)
         checkpoint = torch.load(checkpoint_path, weights_only=True)
         self.model.load_state_dict(checkpoint["model_state_dict"])
 

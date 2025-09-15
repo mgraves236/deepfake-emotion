@@ -4,7 +4,7 @@ import torch
 from encoders.feature_extractors import (Emotion2VecEncoder, EmoWav2VecEncoder,
                                          MFCCDoubleDelta, UnispeevchSATEncoder,
                                          Wav2Vec2_XLSR, Wav2Vec2Encoder,
-                                         WavLMEncoder, RawNet2Encoder)
+                                         WavLMEncoder, RawNet2Encoder, W2VBertAssistEncoder)
 
 from utils import FiLMFusion
 
@@ -47,6 +47,9 @@ class EmoDeepfakeDetector(nn.Module):
             case "rawnet2":
                 self.df_size = 1024  # 1024
                 self.df_model = RawNet2Encoder(checkpoint_path=checkpoint_path, device=device)
+            case "wav2vec-bert-assist":
+                self.df_size = 160  # 160
+                self.df_model = W2VBertAssistEncoder(checkpoint_path=checkpoint_path, device=device)
             case _:
                 raise ValueError(f"Invalid deepfake detection model name: {df_model_name}")
 

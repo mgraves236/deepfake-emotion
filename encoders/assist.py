@@ -1,18 +1,177 @@
-"""
-AASIST
-Copyright (c) 2021-present NAVER Corp.
-MIT license
-https://github.com/clovaai/aasist/blob/main/models/AASIST.py
-"""
-
-import random
 from typing import Union
 
-import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor
+
+import torch
+from torch import Tensor, nn
+from transformers import AutoFeatureExtractor, Wav2Vec2BertModel, Wav2Vec2Model, Wav2Vec2FeatureExtractor
+
+import logging
+
+
+class W2V2Base_MLP(nn.Module):
+    def __init__(self, freeze_encoder: bool = False, device: str = "cuda", w2v_dropout: float = 0.5):
+        super().__init__()
+        self.device = device
+        self.wav2vec2 = Wav2Vec2Base(freeze_encoder=freeze_encoder, device=device)
+        self.mlp = nn.Sequential(
+            nn.Linear(self.wav2vec2.output_dim, 512),
+            nn.GELU(),
+            nn.Dropout(w2v_dropout),
+            nn.Linear(512, 2),
+        )
+
+    def forward(self, x) -> torch.Tensor:
+        embedding = self.wav2vec2(x)
+        embedding = embedding.mean(dim=1)
+        return self.mlp(embedding)
+
+
+class W2V2Base_AASIST(nn.Module):
+    def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
+        super().__init__()
+        self.device = device
+        self.wav2vec2 = Wav2Vec2Base(freeze_encoder=freeze_encoder, device=device)
+        self.aasist = AASIST(ssl_out_dim=self.wav2vec2.output_dim, device=device)
+
+    def forward(self, x) -> torch.Tensor:
+        embedding = self.wav2vec2(x)
+        return self.aasist(embedding)
+
+
+class W2V2Base_AASIST(nn.Module):
+    def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
+        super().__init__()
+        self.device = device
+        self.wav2vec2 = Wav2Vec2Base(freeze_encoder=freeze_encoder, device=device)
+        self.aasist = AASIST(ssl_out_dim=self.wav2vec2.output_dim, device=device)
+
+    def forward(self, x) -> torch.Tensor:
+        embedding = self.wav2vec2(x)
+        return self.aasist(embedding)
+
+
+class W2V2Bert_AASIST(nn.Module):
+    def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
+        super().__init__()
+        self.device = device
+        self.wav2vec2 = Wav2Vec2BERT(freeze_encoder=freeze_encoder, device=device)
+        self.aasist = AASIST(ssl_out_dim=self.wav2vec2.output_dim, device=device)
+
+    def forward(self, x) -> torch.Tensor:
+        embedding = self.wav2vec2(x)
+        emb, out = self.aasist(embedding)
+        return emb, out
+
+
+class W2V2XLSR_AASIST(nn.Module):
+    def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
+        super().__init__()
+        self.device = device
+        self.wav2vec2 = Wav2Vec2_XLSR(freeze_encoder=freeze_encoder, device=device)
+        self.aasist = AASIST(ssl_out_dim=self.wav2vec2.output_dim, device=device)
+
+    def forward(self, x) -> torch.Tensor:
+        embedding = self.wav2vec2(x)
+        return self.aasist(embedding)
+
+
+class Wav2Vec2Base(nn.Module):
+    def __init__(self, freeze_encoder: bool = False, device: str = "cuda", sr: int = 16_000):
+        super().__init__()
+        self.model = Wav2Vec2Model.from_pretrained("facebook/wav2vec2-base-960h").to(
+            device
+        )
+        self.preprocessor = Wav2Vec2FeatureExtractor.from_pretrained(
+            "facebook/wav2vec2-base-960h", sampling_rate=sr
+        )
+        self.freeze_encoder = freeze_encoder
+        self.device = device
+
+        if self.freeze_encoder:
+            logging.info("Freezing encoder parameters")
+            for p in self.model.parameters():
+                p.requires_grad_(False)
+
+    def forward(self, x: Tensor, sample_rate: int = 16_000):
+        input_values = self.preprocessor(
+            x, return_tensors="pt", sampling_rate=sample_rate
+        ).input_values
+        input_values = input_values.to(self.model.device).squeeze()
+        outputs = self.model(input_values)
+        # hidden_states = hidden_states.mean(1 # B x T x D -> B x D
+        return outputs.last_hidden_state
+
+    @property
+    def output_dim(self) -> int:
+        return self.model.config.hidden_size
+
+
+class Wav2Vec2BERT(nn.Module):
+    def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
+        super().__init__()
+        self.model = Wav2Vec2BertModel.from_pretrained("facebook/w2v-bert-2.0")
+        self.preprocessor = AutoFeatureExtractor.from_pretrained(
+            "facebook/w2v-bert-2.0", sampling_rate=16_000
+        )
+        self.freeze_encoder = freeze_encoder
+        self.device = device
+
+        if self.freeze_encoder:
+            logging.info("Freezing encoder parameters")
+            for p in self.model.parameters():
+                p.requires_grad_(False)
+
+    def forward(self, x: Tensor, sample_rate: int = 16_000):
+        x_pp = self.preprocessor(
+            x.cpu().numpy(), sampling_rate=sample_rate, return_tensors="pt"
+        )
+        x_pp = x_pp.to(self.device)
+        # self.model.to(device)
+        x = self.model(**x_pp)
+        return x.last_hidden_state
+
+    @property
+    def output_dim(self) -> int:
+        return self.model.config.hidden_size
+
+
+class Wav2Vec2_XLSR(nn.Module):
+    def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
+        super().__init__()
+        self.model = Wav2Vec2Model.from_pretrained("facebook/wav2vec2-large-xlsr-53")
+        self.preprocessor = AutoFeatureExtractor.from_pretrained(
+            "facebook/wav2vec2-large-xlsr-53"
+        )
+        self.freeze_encoder = freeze_encoder
+        self.device = device
+
+        if self.freeze_encoder:
+            logging.info("Freezing encoder parameters")
+            for p in self.model.parameters():
+                p.requires_grad_(False)
+
+    def forward(self, x: Tensor, sample_rate: int = 16_000):
+        x_pp = self.preprocessor(
+            x.cpu().numpy(), sampling_rate=sample_rate, return_tensors="pt"
+        )
+        x_pp = x_pp.to(self.device)
+        # self.model.to(device)
+        x = self.model(**x_pp)
+        return x.last_hidden_state
+
+    @property
+    def output_dim(self) -> int:
+        return self.model.config.hidden_size
+
+
+# ---------AASIST back-end------------------------#
+''' Jee-weon Jung, Hee-Soo Heo, Hemlata Tak, Hye-jin Shim, Joon Son Chung, Bong-Jin Lee, Ha-Jin Yu and Nicholas Evans. 
+    AASIST: Audio Anti-Spoofing Using Integrated Spectro-Temporal Graph Attention Networks. 
+    In Proc. ICASSP 2022, pp: 6367--6371.'''
 
 
 class GraphAttentionLayer(nn.Module):
@@ -153,36 +312,42 @@ class HtrgGraphAttentionLayer(nn.Module):
         x1  :(#bs, #node, #dim)
         x2  :(#bs, #node, #dim)
         '''
+        # print('x1',x1.shape)
+        # print('x2',x2.shape)
         num_type1 = x1.size(1)
         num_type2 = x2.size(1)
-
+        # print('num_type1',num_type1)
+        # print('num_type2',num_type2)
         x1 = self.proj_type1(x1)
+        # print('proj_type1',x1.shape)
         x2 = self.proj_type2(x2)
-
+        # print('proj_type2',x2.shape)
         x = torch.cat([x1, x2], dim=1)
+        # print('Concat x1 and x2',x.shape)
 
         if master is None:
             master = torch.mean(x, dim=1, keepdim=True)
-
+            # print('master',master.shape)
         # apply input dropout
         x = self.input_drop(x)
 
         # derive attention map
         att_map = self._derive_att_map(x, num_type1, num_type2)
-
+        # print('master',master.shape)
         # directional edge for master node
         master = self._update_master(x, master)
-
+        # print('master',master.shape)
         # projection
         x = self._project(x, att_map)
-
+        # print('proj x',x.shape)
         # apply batch norm
         x = self._apply_BN(x)
         x = self.act(x)
 
         x1 = x.narrow(1, 0, num_type1)
+        # print('x1',x1.shape)
         x2 = x.narrow(1, num_type1, num_type2)
-
+        # print('x2',x2.shape)
         return x1, x2, master
 
     def _update_master(self, x, master):
@@ -246,8 +411,6 @@ class HtrgGraphAttentionLayer(nn.Module):
 
         att_map = att_board
 
-        # att_map = torch.matmul(att_map, self.att_weight12)
-
         # apply temperature
         att_map = att_map / self.temp
 
@@ -307,7 +470,6 @@ class GraphPool(nn.Module):
         scores: attention-based weights (#bs, #node, 1)
         h: graph data (#bs, #node, #dim)
         k: ratio of remaining nodes, (float)
-
         returns
         =====
         h: graph pool applied data (#bs, #node', #dim)
@@ -321,94 +483,6 @@ class GraphPool(nn.Module):
         h = torch.gather(h, 1, idx)
 
         return h
-
-
-class CONV(nn.Module):
-    @staticmethod
-    def to_mel(hz):
-        return 2595 * np.log10(1 + hz / 700)
-
-    @staticmethod
-    def to_hz(mel):
-        return 700 * (10**(mel / 2595) - 1)
-
-    def __init__(self,
-                 out_channels,
-                 kernel_size,
-                 sample_rate=16000,
-                 in_channels=1,
-                 stride=1,
-                 padding=0,
-                 dilation=1,
-                 bias=False,
-                 groups=1,
-                 mask=False):
-        super().__init__()
-        if in_channels != 1:
-
-            msg = "SincConv only support one input channel (here, in_channels = {%i})" % (
-                in_channels)
-            raise ValueError(msg)
-        self.out_channels = out_channels
-        self.kernel_size = kernel_size
-        self.sample_rate = sample_rate
-
-        # Forcing the filters to be odd (i.e, perfectly symmetrics)
-        if kernel_size % 2 == 0:
-            self.kernel_size = self.kernel_size + 1
-        self.stride = stride
-        self.padding = padding
-        self.dilation = dilation
-        self.mask = mask
-        if bias:
-            raise ValueError('SincConv does not support bias.')
-        if groups > 1:
-            raise ValueError('SincConv does not support groups.')
-
-        NFFT = 512
-        f = int(self.sample_rate / 2) * np.linspace(0, 1, int(NFFT / 2) + 1)
-        fmel = self.to_mel(f)
-        fmelmax = np.max(fmel)
-        fmelmin = np.min(fmel)
-        filbandwidthsmel = np.linspace(fmelmin, fmelmax, self.out_channels + 1)
-        filbandwidthsf = self.to_hz(filbandwidthsmel)
-
-        self.mel = filbandwidthsf
-        self.hsupp = torch.arange(-(self.kernel_size - 1) / 2,
-                                  (self.kernel_size - 1) / 2 + 1)
-        self.band_pass = torch.zeros(self.out_channels, self.kernel_size)
-        for i in range(len(self.mel) - 1):
-            fmin = self.mel[i]
-            fmax = self.mel[i + 1]
-            hHigh = (2*fmax/self.sample_rate) * \
-                np.sinc(2*fmax*self.hsupp/self.sample_rate)
-            hLow = (2*fmin/self.sample_rate) * \
-                np.sinc(2*fmin*self.hsupp/self.sample_rate)
-            hideal = hHigh - hLow
-
-            self.band_pass[i, :] = Tensor(np.hamming(
-                self.kernel_size)) * Tensor(hideal)
-
-    def forward(self, x, mask=False):
-        band_pass_filter = self.band_pass.clone().to(x.device)
-        if mask:
-            A = np.random.uniform(0, 20)
-            A = int(A)
-            A0 = random.randint(0, band_pass_filter.shape[0] - A)
-            band_pass_filter[A0:A0 + A, :] = 0
-        else:
-            band_pass_filter = band_pass_filter
-
-        self.filters = (band_pass_filter).view(self.out_channels, 1,
-                                               self.kernel_size)
-
-        return F.conv1d(x,
-                        self.filters,
-                        stride=self.stride,
-                        padding=self.padding,
-                        dilation=self.dilation,
-                        bias=None,
-                        groups=1)
 
 
 class Residual_block(nn.Module):
@@ -442,7 +516,6 @@ class Residual_block(nn.Module):
 
         else:
             self.downsample = False
-        self.mp = nn.MaxPool2d((1, 3))  # self.mp = nn.MaxPool2d((1,4))
 
     def forward(self, x):
         identity = x
@@ -451,42 +524,48 @@ class Residual_block(nn.Module):
             out = self.selu(out)
         else:
             out = x
-        out = self.conv1(x)
 
         # print('out',out.shape)
+        out = self.conv1(x)
+
+        # print('aft conv1 out',out.shape)
         out = self.bn2(out)
         out = self.selu(out)
         # print('out',out.shape)
         out = self.conv2(out)
-        #print('conv2 out',out.shape)
+        # print('conv2 out',out.shape)
+
         if self.downsample:
             identity = self.conv_downsample(identity)
 
         out += identity
-        out = self.mp(out)
+        # out = self.mp(out)
         return out
 
 
 class AASIST(nn.Module):
-    def __init__(self, d_args):
+    def __init__(self, ssl_out_dim: int, device: str = "cuda"):
         super().__init__()
+        self.device = device
 
-        self.d_args = d_args
-        filts = d_args["filts"]
-        gat_dims = d_args["gat_dims"]
-        pool_ratios = d_args["pool_ratios"]
-        temperatures = d_args["temperatures"]
+        # AASIST parameters
+        filts = [128, [1, 32], [32, 32], [32, 64], [64, 64]]
+        gat_dims = [64, 32]
+        pool_ratios = [0.5, 0.5, 0.5, 0.5]
+        temperatures = [2.0, 2.0, 100.0, 100.0]
 
-        self.LL = nn.Linear(1024,128)
-        # self.conv_time = CONV(out_channels=filts[0],
-        #                       kernel_size=d_args["first_conv"],
-        #                       in_channels=1)
+        ####
+        # create network wav2vec 2.0
+        ####
+        self.LL = nn.Linear(ssl_out_dim, 128)
+
         self.first_bn = nn.BatchNorm2d(num_features=1)
-
+        self.first_bn1 = nn.BatchNorm2d(num_features=64)
         self.drop = nn.Dropout(0.5, inplace=True)
         self.drop_way = nn.Dropout(0.2, inplace=True)
         self.selu = nn.SELU(inplace=True)
 
+        # RawNet2 encoder
         self.encoder = nn.Sequential(
             nn.Sequential(Residual_block(nb_filts=filts[1], first=True)),
             nn.Sequential(Residual_block(nb_filts=filts[2])),
@@ -495,28 +574,37 @@ class AASIST(nn.Module):
             nn.Sequential(Residual_block(nb_filts=filts[4])),
             nn.Sequential(Residual_block(nb_filts=filts[4])))
 
-        self.pos_S = nn.Parameter(torch.randn(1, 23, filts[-1][-1]))
+        self.attention = nn.Sequential(
+            nn.Conv2d(64, 128, kernel_size=(1, 1)),
+            nn.SELU(inplace=True),
+            nn.BatchNorm2d(128),
+            nn.Conv2d(128, 64, kernel_size=(1, 1)),
+
+        )
+        # position encoding
+        self.pos_S = nn.Parameter(torch.randn(1, 42, filts[-1][-1]))
+
         self.master1 = nn.Parameter(torch.randn(1, 1, gat_dims[0]))
         self.master2 = nn.Parameter(torch.randn(1, 1, gat_dims[0]))
 
+        # Graph module
         self.GAT_layer_S = GraphAttentionLayer(filts[-1][-1],
                                                gat_dims[0],
                                                temperature=temperatures[0])
         self.GAT_layer_T = GraphAttentionLayer(filts[-1][-1],
                                                gat_dims[0],
                                                temperature=temperatures[1])
-
+        # HS-GAL layer
         self.HtrgGAT_layer_ST11 = HtrgGraphAttentionLayer(
             gat_dims[0], gat_dims[1], temperature=temperatures[2])
         self.HtrgGAT_layer_ST12 = HtrgGraphAttentionLayer(
             gat_dims[1], gat_dims[1], temperature=temperatures[2])
-
         self.HtrgGAT_layer_ST21 = HtrgGraphAttentionLayer(
             gat_dims[0], gat_dims[1], temperature=temperatures[2])
-
         self.HtrgGAT_layer_ST22 = HtrgGraphAttentionLayer(
             gat_dims[1], gat_dims[1], temperature=temperatures[2])
 
+        # Graph pooling layers
         self.pool_S = GraphPool(pool_ratios[0], gat_dims[0], 0.3)
         self.pool_T = GraphPool(pool_ratios[1], gat_dims[0], 0.3)
         self.pool_hS1 = GraphPool(pool_ratios[2], gat_dims[1], 0.3)
@@ -525,32 +613,43 @@ class AASIST(nn.Module):
         self.pool_hS2 = GraphPool(pool_ratios[2], gat_dims[1], 0.3)
         self.pool_hT2 = GraphPool(pool_ratios[2], gat_dims[1], 0.3)
 
-        self.out_layer = nn.Linear(5 * gat_dims[1], 2)
+        self.out_layer = nn.Linear(5 * gat_dims[1], 1)
 
-    def forward(self, x, Freq_aug=False):
+    def forward(self, embedding: torch.Tensor) -> torch.Tensor:
+        # -------pre-trained Wav2vec model fine tunning ------------------------##
+        # x_ssl_feat = self.ssl_model.extract_feat(x.squeeze(-1))
+        x = self.LL(embedding)  # (bs,frame_number,feat_out_dim)
 
-        # x = x.unsqueeze(1)
-        # x = self.conv_time(x, mask=Freq_aug)
-        # x = x.unsqueeze(dim=1)
-        # x = F.max_pool2d(torch.abs(x), (3, 3))
+        # post-processing on front-end features
+        x = x.transpose(1, 2)  # (bs,feat_out_dim,frame_number)
+        x = x.unsqueeze(dim=1)  # add channel
+        x = F.max_pool2d(x, (3, 3))
         x = self.first_bn(x)
         x = self.selu(x)
 
-        # get embeddings using encoder
-        # (#bs, #filt, #spec, #seq)
-        e = self.encoder(x)
+        # RawNet2-based encoder
+        x = self.encoder(x)
+        x = self.first_bn1(x)
+        x = self.selu(x)
 
-        # spectral GAT (GAT-S)
-        e_S, _ = torch.max(torch.abs(e), dim=3)  # max along time
-        e_S = e_S.transpose(1, 2) + self.pos_S
+        w = self.attention(x)
 
+        # ------------SA for spectral feature-------------#
+        w1 = F.softmax(w, dim=-1)
+        m = torch.sum(x * w1, dim=-1)
+        e_S = m.transpose(1, 2) + self.pos_S
+
+        # graph module layer
         gat_S = self.GAT_layer_S(e_S)
         out_S = self.pool_S(gat_S)  # (#bs, #node, #dim)
 
-        # temporal GAT (GAT-T)
-        e_T, _ = torch.max(torch.abs(e), dim=2)  # max along freq
-        e_T = e_T.transpose(1, 2)
+        # ------------SA for temporal feature-------------#
+        w2 = F.softmax(w, dim=-2)
+        m1 = torch.sum(x * w2, dim=-2)
 
+        e_T = m1.transpose(1, 2)
+
+        # graph module layer
         gat_T = self.GAT_layer_T(e_T)
         out_T = self.pool_T(gat_T)
 
@@ -594,6 +693,7 @@ class AASIST(nn.Module):
         out_S = torch.max(out_S1, out_S2)
         master = torch.max(master1, master2)
 
+        # Readout operation
         T_max, _ = torch.max(torch.abs(out_T), dim=1)
         T_avg = torch.mean(out_T, dim=1)
 
@@ -607,3 +707,4 @@ class AASIST(nn.Module):
         output = self.out_layer(last_hidden)
 
         return last_hidden, output
+
