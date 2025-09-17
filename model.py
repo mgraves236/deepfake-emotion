@@ -54,13 +54,10 @@ class EmoDeepfakeDetector(nn.Module):
                 raise ValueError(f"Invalid deepfake detection model name: {df_model_name}")
 
         self.head = nn.Sequential(
-            nn.Linear(self.df_size, 256),
+            nn.Linear(self.df_size, 128),
             nn.ReLU(),
             nn.Dropout(dropout_v),
-            nn.Linear(256, 256),
-            nn.ReLU(),
-            nn.Dropout(dropout_v),
-            nn.Linear(256, 1),
+            nn.Linear(128, 1),
         )
 
         self.emo_projection = nn.Linear(self.emo_size, self.df_size)
@@ -128,7 +125,7 @@ class EmoDeepfakeDetector(nn.Module):
                 emb = emb.reshape(emo_emb.shape[0], self.df_size)
 
             case "film":
-                emb = self.film(df_emb, emo_emb)
+                emb = self.film_layer(df_emb, emo_emb)
 
         x = self.head(emb)
 

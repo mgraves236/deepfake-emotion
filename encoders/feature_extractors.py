@@ -101,7 +101,7 @@ class UnispeevchSATEncoder(nn.Module):
 
 
 class Wav2Vec2BERT(nn.Module):
-    def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
+    def __init__(self, freeze_encoder: bool = True, device: str = "cuda"):
         super().__init__()
         self.model = Wav2Vec2BertModel.from_pretrained("facebook/w2v-bert-2.0")
         self.model.to(device)

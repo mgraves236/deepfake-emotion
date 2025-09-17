@@ -70,7 +70,7 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict, logge
     )
 
     criterion = nn.BCEWithLogitsLoss()
-    optimizer = optim.Adam(model.parameters(), lr=float(config["training"]["learning_rate"]))
+    optimizer = optim.Adam(model.parameters(), lr=float(config["training"]["learning_rate"]), weight_decay=1e-3)
 
 
     # Training Loop
