@@ -71,7 +71,7 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict, logge
 
     criterion = nn.BCEWithLogitsLoss()
     optimizer = optim.Adam(model.parameters(), lr=float(config["training"]["learning_rate"]), weight_decay=1e-3)
-
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=num_epochs)
 
     # Training Loop
     for epoch in range(num_epochs):
@@ -106,6 +106,7 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict, logge
         run["train/f1"].log(epoch_f1)
         run["train/eer"].log(epoch_eer[0])
         run["train/loss"].log(loss)
+        run["train/lr"].log(scheduler.get_last_lr())
 
         logger.info(
             "TRAINING\t EPOCH %d \t ACC %.4f \t F1-SCORE %.4f \t EER %.4f \t LOSS %.4f",
@@ -163,7 +164,9 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict, logge
                 os.path.join(checkpoint_path, run_id, f"model_epoch_{epoch}.pth"),
             )
             logger.info("Model saved at epoch %d", epoch)
+            scheduler.step()
 
+    # Testing
     checkpoint = torch.load(os.path.join(checkpoint_path, run_id, f"model_epoch_{num_epochs - 1}.pth"))
     model.load_state_dict(checkpoint["model_state_dict"])
     model.eval()
