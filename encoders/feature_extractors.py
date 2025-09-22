@@ -1,8 +1,8 @@
 import torch
 import torch.nn as nn
 import torchaudio
-from modelscope.pipelines import pipeline
-from modelscope.utils.constant import Tasks
+# from modelscope.pipelines import pipeline
+# from modelscope.utils.constant import Tasks
 from torch import Tensor
 from transformers import (AutoFeatureExtractor, AutoModel, UniSpeechSatModel,
                           Wav2Vec2BertModel, Wav2Vec2FeatureExtractor,
@@ -24,7 +24,7 @@ class Wav2Vec2Encoder(nn.Module):
         super().__init__()
         self.device = device
 
-        self.model = Wav2Vec2Model.from_pretrained("facebook/wav2vec2-xls-r-300m")
+        self.model = Wav2Vec2Model.from_pretrained("facebook/wav2vec2-xls-r-300m", weights_only=False)
         self.model.to(device)
         self.preprocessor = Wav2Vec2FeatureExtractor.from_pretrained("facebook/wav2vec2-xls-r-300m")
         self.freeze_feature_extractor = freeze_feature_extractor
@@ -264,11 +264,11 @@ class MFCCDoubleDelta(MFCC):
 
 
 class EmoWav2VecEncoder(nn.Module):
-    def __init__(self, freeze_feature_extractor: bool = True, device: str = "cuda"):
+    def __init__(self, freeze_feature_extractor: bool = True, device: str = "cpu"):
         super().__init__()
         self.device = device
 
-        self.model = AutoModel.from_pretrained("harshit345/xlsr-wav2vec-speech-emotion-recognition")
+        self.model = AutoModel.from_pretrained("harshit345/xlsr-wav2vec-speech-emotion-recognition", weights_only=False)
         self.model.to(device)
         self.preprocessor = Wav2Vec2FeatureExtractor.from_pretrained(
             "harshit345/xlsr-wav2vec-speech-emotion-recognition"
@@ -293,25 +293,25 @@ class EmoWav2VecEncoder(nn.Module):
         return x
 
 
-class Emotion2VecEncoder(nn.Module):
-    def __init__(self, freeze_feature_extractor: bool = True, device: str = "cuda"):
-        super().__init__()
-        self.device = device
+# class Emotion2VecEncoder(nn.Module):
+#     def __init__(self, freeze_feature_extractor: bool = True, device: str = "cuda"):
+#         super().__init__()
+#         self.device = device
 
-        self.model = pipeline(task=Tasks.emotion_recognition, model="iic/emotion2vec_base", device="cuda")
-        self.freeze_feature_extractor = freeze_feature_extractor
+#         self.model = pipeline(task=Tasks.emotion_recognition, model="iic/emotion2vec_base", device="cuda")
+#         self.freeze_feature_extractor = freeze_feature_extractor
 
-    def forward(self, x: torch.Tensor, sr: int = 16_000):
-        if x.ndim == 3:  # (b,1,t ) -> (b,t)
-            x = x.squeeze(1)
+#     def forward(self, x: torch.Tensor, sr: int = 16_000):
+#         if x.ndim == 3:  # (b,1,t ) -> (b,t)
+#             x = x.squeeze(1)
 
-        with suppress_output():
-            inputs_processed = torch.clone(x)
-            inputs_processed = list(inputs_processed)
-            outputs = self.model(input=inputs_processed, granularity="utterance", extract_embedding=True)
-        emb = []
-        for output in outputs:
-            emb.append(torch.tensor(output["feats"]))
-        x = torch.stack(emb)
+#         with suppress_output():
+#             inputs_processed = torch.clone(x)
+#             inputs_processed = list(inputs_processed)
+#             outputs = self.model(input=inputs_processed, granularity="utterance", extract_embedding=True)
+#         emb = []
+#         for output in outputs:
+#             emb.append(torch.tensor(output["feats"]))
+#         x = torch.stack(emb)
 
-        return x
+#         return x
