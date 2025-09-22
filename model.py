@@ -1,7 +1,7 @@
 import torch.nn as nn
 import torch.nn.functional as F
 import torch
-from encoders.feature_extractors import (EmoWav2VecEncoder,
+from encoders.feature_extractors import (EmoWav2VecEncoder, Emotion2VecEncoder,
                                          MFCCDoubleDelta, UnispeevchSATEncoder,
                                          Wav2Vec2_XLSR, Wav2Vec2Encoder,
                                          WavLMEncoder, RawNet2Encoder, W2VBertAssistEncoder)
@@ -83,7 +83,8 @@ class EmoDeepfakeDetector(nn.Module):
                 self.proj2 = nn.Conv1d(
                     1, 64, kernel_size=3, stride=2
                 )
-                self.mivolo_layer = CrossBottleneckAttn1D(dim=64, feat_size=(1, 511))
+                self.mivolo_layer = CrossBottleneckAttn1D(dim=64, feat_size=(self.df_size - 1) // 2)
+                self.proj3 = nn.Linear( (self.df_size - 1) // 2, self.df_size )
 
 
         self.dropout = nn.Dropout(dropout_v)
@@ -136,16 +137,21 @@ class EmoDeepfakeDetector(nn.Module):
 
             case "film":
                 emb = self.film_layer(df_emb, emo_emb) # 1, 1024
+
             case "mivolo":
                 df_emb = df_emb.unsqueeze(1)  # B, 1024 -> B, 1, 1024
                 emo_emb = emo_emb.unsqueeze(1)  # B, 1024 -> B, 1, 1024
+                emo_emb = self.emo_projection(emo_emb)
                 df_emb_proj = self.proj1(df_emb)  # B, 64, 511
                 emo_emb_proj = self.proj2(emo_emb)  # B, 64, 511
                 x = torch.cat((df_emb_proj, emo_emb_proj), dim=1)
                 emb = self.mivolo_layer(x)  # B, 64, 511
+                emb = emb.mean(dim=1)
+                emb = emb.unsqueeze(1)
+                emb = self.proj3(emb)
+                emb = emb.squeeze(1)
 
         x = self.head(emb)
-
         return x
 
 

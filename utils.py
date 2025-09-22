@@ -115,9 +115,9 @@ class CrossBottleneckAttn1D(nn.Module):
         self.qkv_p = nn.Conv1d(dim, self.dim_out_qk * 2 + self.dim_out_v, 1, bias=qkv_bias)
 
         # NOTE I'm only supporting relative pos embedding for now
-        self.pos_embed = PosEmbedRel(feat_size, dim_head=self.dim_head_qk, scale=self.scale)
+        self.pos_embed = PosEmbedRel1D(feat_size, dim_head=self.dim_head_qk, scale=self.scale)
 
-        self.norm = nn.LayerNorm([self.dim_out_v * 2, feat_size[1]])
+        self.norm = nn.LayerNorm([self.dim_out_v * 2, feat_size])
         mlp_ratio = 4
         self.mlp = Mlp(
             in_features=self.dim_out_v * 2,
@@ -134,8 +134,7 @@ class CrossBottleneckAttn1D(nn.Module):
     def reset_parameters(self):
         trunc_normal_(self.qkv_f.weight, std=self.qkv_f.weight.shape[1] ** -0.5)  # fan-in
         trunc_normal_(self.qkv_p.weight, std=self.qkv_p.weight.shape[1] ** -0.5)  # fan-in
-        trunc_normal_(self.pos_embed.height_rel, std=self.scale)
-        trunc_normal_(self.pos_embed.width_rel, std=self.scale)
+        trunc_normal_(self.pos_embed.rel, std=self.scale)
 
     def get_qkv(self, x, qvk_conv):
         B, C, W = x.shape
@@ -152,9 +151,9 @@ class CrossBottleneckAttn1D(nn.Module):
 
     def apply_attn(self, q, k, v, B, W, dropout=None):
         if self.scale_pos_embed:
-            attn = (q @ k + self.pos_embed(q)) * self.scale  # B * num_heads, H * W, H * W
+            attn = (q @ k + self.pos_embed(W, q.device) ) * self.scale  # B * num_heads, H * W, H * W
         else:
-            attn = (q @ k) * self.scale + self.pos_embed(q)
+            attn = (q @ k) * self.scale + self.pos_embed(W, q.device)
         attn = attn.softmax(dim=-1)
         if dropout:
             attn = dropout(attn)
@@ -164,13 +163,18 @@ class CrossBottleneckAttn1D(nn.Module):
 
     def forward(self, x):
         B, C, W = x.shape
+        print(B, C, W)
 
         dim = int(C / 2)
         x1 = x[:, :dim, :]
         x2 = x[:, dim:, :]
 
         # _assert(H == self.pos_embed.height, "")
-        _assert(W == self.pos_embed.width, "")
+        print("Input W:", W)
+        print("Expected seq_len:", self.pos_embed.seq_len)
+
+        _assert(W == self.pos_embed.seq_len, "")
+
 
         q_f, k_f, v_f = self.get_qkv(x1, self.qkv_f)
         q_p, k_p, v_p = self.get_qkv(x2, self.qkv_p)
@@ -186,3 +190,24 @@ class CrossBottleneckAttn1D(nn.Module):
 
         out = self.pool(x_pf)
         return out.squeeze(2)
+
+
+class PosEmbedRel1D(nn.Module):
+    def __init__(self, seq_len, dim_head, scale=1.0):
+        super().__init__()
+        self.seq_len = seq_len
+        self.dim_head = dim_head
+        self.rel = nn.Parameter(torch.zeros((2 * seq_len - 1, dim_head)))
+        self.scale = scale
+
+    def forward(self, W, device):
+        """
+        Returns [W, W] relative position bias (shared across batch/heads).
+        """
+        pos = torch.arange(W, device=device)
+        rel_idx = pos[None, :] - pos[:, None] + (W - 1)  # [W, W]
+        # project rel embeddings down to a single scalar bias
+        bias = self.rel[rel_idx].mean(-1)  # [W, W]
+        return bias
+
+
