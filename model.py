@@ -1,12 +1,12 @@
 import torch.nn as nn
 import torch.nn.functional as F
 import torch
-from encoders.feature_extractors import (Emotion2VecEncoder, EmoWav2VecEncoder,
+from encoders.feature_extractors import (EmoWav2VecEncoder,
                                          MFCCDoubleDelta, UnispeevchSATEncoder,
                                          Wav2Vec2_XLSR, Wav2Vec2Encoder,
                                          WavLMEncoder, RawNet2Encoder, W2VBertAssistEncoder)
 
-from utils import FiLMFusion
+from utils import FiLMFusion, CrossBottleneckAttn1D
 
 class EmoDeepfakeDetector(nn.Module):
     def __init__(self, fusion : str, emo_model_name: str, df_model_name: str, dropout_v: float, device: str = "cuda", checkpoint_path = ''):
@@ -76,6 +76,14 @@ class EmoDeepfakeDetector(nn.Module):
                 )
             case "film":
                 self.film_layer = FiLMFusion(self.df_size, self.emo_size)
+            case "mivolo":
+                self.proj1 = nn.Conv1d(
+                    1, 64, kernel_size=3, stride=2
+                )
+                self.proj2 = nn.Conv1d(
+                    1, 64, kernel_size=3, stride=2
+                )
+                self.mivolo_layer = CrossBottleneckAttn1D(dim=64, feat_size=(1, 511))
 
 
         self.dropout = nn.Dropout(dropout_v)
@@ -84,13 +92,15 @@ class EmoDeepfakeDetector(nn.Module):
 
         emo_emb = self.emo_model(wav).to(self.device)
         df_emb = self.df_model(wav).to(self.device)
+
         if emo_emb.dim() == 3:
             emo_emb = emo_emb.mean(dim=1)
         if df_emb.dim() == 3:
             df_emb = df_emb.mean(dim=1)
 
-        emo_emb = F.normalize(emo_emb, p=2, dim=1)
-        df_emb = F.normalize(df_emb, p=2, dim=1)
+        if self.fusion != "mivolo":
+            emo_emb = F.normalize(emo_emb, p=2, dim=1)
+            df_emb = F.normalize(df_emb, p=2, dim=1)
 
         match self.fusion:
             case "crossattention":
@@ -125,8 +135,22 @@ class EmoDeepfakeDetector(nn.Module):
                 emb = emb.reshape(emo_emb.shape[0], self.df_size)
 
             case "film":
-                emb = self.film_layer(df_emb, emo_emb)
+                emb = self.film_layer(df_emb, emo_emb) # 1, 1024
+            case "mivolo":
+                df_emb = df_emb.unsqueeze(1)  # B, 1024 -> B, 1, 1024
+                emo_emb = emo_emb.unsqueeze(1)  # B, 1024 -> B, 1, 1024
+                df_emb_proj = self.proj1(df_emb)  # B, 64, 511
+                emo_emb_proj = self.proj2(emo_emb)  # B, 64, 511
+                x = torch.cat((df_emb_proj, emo_emb_proj), dim=1)
+                emb = self.mivolo_layer(x)  # B, 64, 511
 
         x = self.head(emb)
 
         return x
+
+
+
+if __name__ == "__main__":
+    model = EmoDeepfakeDetector(fusion="mivolo", emo_model_name="wav2vec", df_model_name="wav2vec", dropout_v=0.5, device="cpu")
+    print(model)
+    print(model.forward(torch.randn(1, 16000)))
