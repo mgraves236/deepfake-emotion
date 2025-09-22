@@ -18,9 +18,9 @@ class EmoDeepfakeDetector(nn.Module):
 
         # Emotion recognition model
         match emo_model_name:
-            # case "emotion2vec":
-            #     self.emo_size = 768
-            #     self.emo_model = Emotion2VecEncoder(device=device)
+            case "emotion2vec":
+                self.emo_size = 768
+                self.emo_model = Emotion2VecEncoder(device=device)
             case "wav2vec":
                 self.emo_size = 1024  # T x 1024
                 self.emo_model = EmoWav2VecEncoder(device=device)
@@ -92,10 +92,6 @@ class EmoDeepfakeDetector(nn.Module):
 
         emo_emb = self.emo_model(wav).to(self.device)
         df_emb = self.df_model(wav).to(self.device)
-        # if emo_emb.dim() == 3 and self.fusion != "mivolo":
-        #     emo_emb = emo_emb.mean(dim=1)
-        # if df_emb.dim() == 3 and self.fusion != "mivolo":
-        #     df_emb = df_emb.mean(dim=1)
 
         if emo_emb.dim() == 3:
             emo_emb = emo_emb.mean(dim=1)
