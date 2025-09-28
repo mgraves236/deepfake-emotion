@@ -168,6 +168,8 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict, logge
 
     # Testing
     checkpoint = torch.load(os.path.join(checkpoint_path, run_id, f"model_epoch_{num_epochs - 1}.pth"))
+    # checkpoint = torch.load("/lustre/pd03/hpc-maggol5711-1754073716/deepfake-emotion/checkpoints/EM-194/model_best.pth")
+
     model.load_state_dict(checkpoint["model_state_dict"])
     model.eval()
     test_res_last = test(model=model, test_loader=test_loader, criterion=criterion, device=device)

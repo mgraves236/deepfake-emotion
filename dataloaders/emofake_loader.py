@@ -85,30 +85,30 @@ class EmoFakeDataset(Dataset):
                         }
                     )
 
-            # Testing
-            lang_dir = os.path.join(root, self.test_lang)
-            for split in ["test"]:
-                if subset and split != subset:
-                    continue
-                split_dir = os.path.join(lang_dir, split)
-                list_path = os.path.join(split_dir, "label.txt")
-                wav_dir = os.path.join(split_dir, "wav")
+        # Testing
+        lang_dir = os.path.join(root, self.test_lang)
+        for split in ["test"]:
+            if subset and split != subset:
+                continue
 
-                if not os.path.exists(list_path):
-                    continue
+            split_dir = os.path.join(lang_dir, split)
+            list_path = os.path.join(split_dir, "label.txt")
+            wav_dir = os.path.join(split_dir, "wav")
+            if not os.path.exists(list_path):
+                continue
 
-                with open(list_path, "r") as f:
-                    for line in f:
-                        filename, label = line.strip().split()
-                        self.entries.append(
-                            {
-                                "filename": filename,
-                                "label": label,
-                                "wav_dir": wav_dir,
-                                "language": self.test_lang,
-                                "subset": split,
-                            }
-                        )
+            with open(list_path, "r") as f:
+                for line in f:
+                    filename, label = line.strip().split()
+                    self.entries.append(
+                        {
+                            "filename": filename,
+                            "label": label,
+                            "wav_dir": wav_dir,
+                            "language": self.test_lang,
+                            "subset": split,
+                        }
+                    )
 
     def __len__(self):
         return len(self.entries)
@@ -143,13 +143,14 @@ class EmoFakeDataset(Dataset):
         gender = self.speaker_gender_map.get(speaker_id, "-")
 
         waveform, sr = torchaudio.load(audio_path)
-
         # Sample to desired target rate
         if sr != self.target_sr:
             waveform = torchaudio.transforms.Resample(orig_freq=sr, new_freq=self.target_sr)(waveform)
         # Convert to mono
         if waveform.shape[0] > 1:
-            waveform = waveform.mean(dim=0)
+            waveform = waveform.mean(dim=0, keepdim=True)
+        elif waveform.ndim == 1:
+            waveform = waveform.unsqueeze(0)
         # Cut/pad to desired length
         target_len = self.target_len_s * self.target_sr
         if waveform.size(1) < target_len:
@@ -160,12 +161,18 @@ class EmoFakeDataset(Dataset):
         if self.aug and random.random() < self.aug_prob:
             waveform = apply_augmentation(waveform=waveform, sr=self.target_sr, algorithm=self.rawboost_algo)
 
+        if not isinstance(waveform, torch.Tensor):
+            waveform = torch.from_numpy(waveform).float()
+
+        if not isinstance(waveform, torch.Tensor):
+            raise TypeError(f"Got {type(waveform)} from {audio_path}")
+
         sample = {
             "path": audio_path,
             "waveform": waveform,
             "speaker_id": speaker_id,
             "gender": gender,
-            "source_emotion": source_emotion.lower(),
+            "source_emotion":source_emotion.lower(),
             "target_emotion": target_emotion,
             "utterance_id": utterance_id,
             "label": self.label_mapping[label],

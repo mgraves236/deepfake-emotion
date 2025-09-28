@@ -7,10 +7,10 @@ import sys
 import numpy as np
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from scipy.interpolate import interp1d
 from scipy.optimize import brentq
 from sklearn.metrics import roc_curve
-from timm.layers.bottleneck_attn import PosEmbedRel
 from timm.layers.helpers import make_divisible
 from timm.layers.mlp import Mlp
 from timm.layers.trace_utils import _assert
@@ -83,6 +83,61 @@ Code based on timm https://github.com/huggingface/pytorch-image-models
 
 Modifications and additions for mivolo by / Copyright 2023, Irina Tolstykh, Maxim Kuprashevich
 """
+def rel_logits_1d(q, rel_k, permute_mask):
+    """ Compute relative logits along one dimension
+
+    As per: https://gist.github.com/aravindsrinivas/56359b79f0ce4449bcb04ab4b56a57a2
+    Originally from: `Attention Augmented Convolutional Networks` - https://arxiv.org/abs/1904.09925
+
+    Args:
+        q: (batch, width, dim)
+        rel_k: (2 * width - 1, dim)
+        permute_mask: permute output dim according to this
+    """
+    B, W, dim = q.shape
+    x = (q @ rel_k.transpose(-1, -2))
+    # x = x.reshape(-1, W, 2 * W -1)
+    x = x.reshape(B, W, 2 * W - 1)
+
+    # pad to shift from relative to absolute indexing
+    x_pad = F.pad(x, [0, 1]).flatten(1)
+    x_pad = F.pad(x_pad, [0, W - 1])
+
+    # reshape and slice out the padded elements
+    # x_pad = x_pad.reshape(-1, W + 1, 2 * W - 1)
+    x_pad = x_pad.reshape(B, W + 1, 2 * W - 1)
+    x = x_pad[:, :W, W - 1:]
+    x = x.permute(permute_mask)
+    # reshape and tile
+    # x = x.reshape(B, H, 1, W, W).expand(-1, -1, H, -1, -1)
+    return x
+
+
+
+class PosEmbedRel1D(nn.Module):
+    """ Relative Position Embedding
+    As per: https://gist.github.com/aravindsrinivas/56359b79f0ce4449bcb04ab4b56a57a2
+    Originally from: `Attention Augmented Convolutional Networks` - https://arxiv.org/abs/1904.09925
+    """
+    def __init__(self, feat_size, dim_head, scale):
+        super().__init__()
+        # self.height, self.width = to_2tuple(feat_size)
+        self.width = feat_size
+        self.dim_head = dim_head
+        # self.height_rel = nn.Parameter(torch.randn(self.height * 2 - 1, dim_head) * scale)
+        self.width_rel = nn.Parameter(torch.randn(self.width * 2 - 1, dim_head) * scale)
+
+    def forward(self, q):
+        B, W, _ = q.shape # B, width, dim
+
+        # relative logits in width dimension.
+        q = q.reshape(B, self.width, -1)
+        rel_logits_w = rel_logits_1d(q, self.width_rel, permute_mask=(0, 1, 2))
+
+        rel_logits =  rel_logits_w
+        rel_logits = rel_logits.reshape(B, W, W)
+        return rel_logits
+
 
 
 class CrossBottleneckAttn1D(nn.Module):
@@ -111,6 +166,7 @@ class CrossBottleneckAttn1D(nn.Module):
         self.scale = self.dim_head_qk**-0.5
         self.scale_pos_embed = scale_pos_embed
 
+
         self.qkv_f = nn.Conv1d(dim, self.dim_out_qk * 2 + self.dim_out_v, 1, bias=qkv_bias)
         self.qkv_p = nn.Conv1d(dim, self.dim_out_qk * 2 + self.dim_out_v, 1, bias=qkv_bias)
 
@@ -134,26 +190,24 @@ class CrossBottleneckAttn1D(nn.Module):
     def reset_parameters(self):
         trunc_normal_(self.qkv_f.weight, std=self.qkv_f.weight.shape[1] ** -0.5)  # fan-in
         trunc_normal_(self.qkv_p.weight, std=self.qkv_p.weight.shape[1] ** -0.5)  # fan-in
-        trunc_normal_(self.pos_embed.rel, std=self.scale)
+        trunc_normal_(self.pos_embed.width_rel, std=self.scale)
 
     def get_qkv(self, x, qvk_conv):
         B, C, W = x.shape
-
-        x = qvk_conv(x)  # B, (2 * dim_head_qk + dim_head_v) * num_heads, H, W
-
+        x = qvk_conv(x)  # B, (2 * dim_head_qk + dim_head_v) * num_heads, W
         q, k, v = torch.split(x, [self.dim_out_qk, self.dim_out_qk, self.dim_out_v], dim=1)
-
-        q = q.reshape(B * self.num_heads, self.dim_head_qk, -1).transpose(-1, -2)
-        k = k.reshape(B * self.num_heads, self.dim_head_qk, -1)  # no transpose, for q @ k
-        v = v.reshape(B * self.num_heads, self.dim_head_v, -1).transpose(-1, -2)
+        q = q.reshape(B * self.num_heads, self.dim_head_qk, W).transpose(-1, -2)
+        k = k.reshape(B * self.num_heads, self.dim_head_qk, W)  # no transpose, for q @ k
+        v = v.reshape(B * self.num_heads, self.dim_head_v, W).transpose(-1, -2)
 
         return q, k, v
 
+
     def apply_attn(self, q, k, v, B, W, dropout=None):
         if self.scale_pos_embed:
-            attn = (q @ k + self.pos_embed(W, q.device) ) * self.scale  # B * num_heads, H * W, H * W
+            attn = (q @ k + self.pos_embed(q)) * self.scale  # B * num_heads, H * W, H * W
         else:
-            attn = (q @ k) * self.scale + self.pos_embed(W, q.device)
+            attn = (q @ k) * self.scale + self.pos_embed(q)
         attn = attn.softmax(dim=-1)
         if dropout:
             attn = dropout(attn)
@@ -161,20 +215,14 @@ class CrossBottleneckAttn1D(nn.Module):
         out = (attn @ v).transpose(-1, -2).reshape(B, self.dim_out_v, W)  # B, dim_out, H, W
         return out
 
+
     def forward(self, x):
         B, C, W = x.shape
-        print(B, C, W)
-
         dim = int(C / 2)
         x1 = x[:, :dim, :]
         x2 = x[:, dim:, :]
-
         # _assert(H == self.pos_embed.height, "")
-        print("Input W:", W)
-        print("Expected seq_len:", self.pos_embed.seq_len)
-
-        _assert(W == self.pos_embed.seq_len, "")
-
+        _assert(W == self.pos_embed.width, "")
 
         q_f, k_f, v_f = self.get_qkv(x1, self.qkv_f)
         q_p, k_p, v_p = self.get_qkv(x2, self.qkv_p)
@@ -184,30 +232,9 @@ class CrossBottleneckAttn1D(nn.Module):
         # face to person
         out_p = self.apply_attn(q_p, k_f, v_f, B, W)
 
-        x_pf = torch.cat((out_f, out_p), dim=1)  # B, dim_out * 2, H, W
-        x_pf = self.norm(x_pf) 
-        x_pf = self.mlp(x_pf.unsqueeze(2)) # B, dim_out * 2, 1, W -> B, dim_out, H, W
+        x_pf = torch.cat((out_f, out_p), dim=1)  # B, dim_out * 2, W
+        x_pf = self.norm(x_pf)
+        x_pf = self.mlp(x_pf.unsqueeze(2)) # B, dim_out * 2, 1, W -> B, dim_out, H-fake, W
 
         out = self.pool(x_pf)
         return out.squeeze(2)
-
-
-class PosEmbedRel1D(nn.Module):
-    def __init__(self, seq_len, dim_head, scale=1.0):
-        super().__init__()
-        self.seq_len = seq_len
-        self.dim_head = dim_head
-        self.rel = nn.Parameter(torch.zeros((2 * seq_len - 1, dim_head)))
-        self.scale = scale
-
-    def forward(self, W, device):
-        """
-        Returns [W, W] relative position bias (shared across batch/heads).
-        """
-        pos = torch.arange(W, device=device)
-        rel_idx = pos[None, :] - pos[:, None] + (W - 1)  # [W, W]
-        # project rel embeddings down to a single scalar bias
-        bias = self.rel[rel_idx].mean(-1)  # [W, W]
-        return bias
-
-
