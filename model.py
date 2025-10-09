@@ -47,6 +47,9 @@ class EmoDeepfakeDetector(nn.Module):
             case "rawnet2":
                 self.df_size = 1024  # 1024
                 self.df_model = RawNet2Encoder(checkpoint_path=checkpoint_path, device=device)
+            case "rawnet2-rawboost":
+                self.df_size = 1024  # 1024
+                self.df_model = RawNet2Encoder(checkpoint_path=checkpoint_path, device=device)
             case "wav2vec-bert-assist":
                 self.df_size = 160  # 160
                 self.df_model = W2VBertAssistEncoder(checkpoint_path=checkpoint_path, device=device)
