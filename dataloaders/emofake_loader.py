@@ -17,6 +17,7 @@ class EmoFakeDataset(Dataset):
         source_map: dict | None = None,
         subset: str | None = None,
         aug: bool = False,
+        test: str = ""
     ):
         self.root = root
         self.speaker_gender_map = speaker_gender_map or {}
@@ -31,7 +32,22 @@ class EmoFakeDataset(Dataset):
         self.rawboost_algo = config["training"]["rawboost_algo"]
         self.label_mapping = config["dataset_mapping"]["label_mapping"]
         self.train_lang = config["language"]["train"]
-        self.test_lang = config["language"]["test"]
+        # self.test_lang = config["language"]["test"]
+        self.test_lang = test
+        if self.train_lang == "both":
+            self.train_lang = ["English", "Chinese"]
+        elif self.train_lang == "English":
+            self.train_lang = ["English"]
+        elif self.train_lang == "Chinese":
+            self.train_lang = ["Chinese"]
+
+        if self.test_lang == "both":
+            self.test_lang = ["English", "Chinese"]
+        elif self.test_lang == "English":
+            self.test_lang = ["English"]
+        elif self.test_lang == "Chinese":
+            self.test_lang = ["Chinese"]
+
 
 
         # for language in ["English", "Chinese"]:
@@ -60,55 +76,58 @@ class EmoFakeDataset(Dataset):
         #                         "subset": split,
         #                     }
         #                 )
+
         # Training
-        lang_dir = os.path.join(root, self.train_lang)
-        for split in ["train", "dev"]:
-            if subset and split != subset:
-                continue
-            split_dir = os.path.join(lang_dir, split)
-            list_path = os.path.join(split_dir, "label.txt")
-            wav_dir = os.path.join(split_dir, "wav")
+        for lang in self.train_lang:
+            lang_dir = os.path.join(root, lang)
+            for split in ["train", "dev"]:
+                if subset and split != subset:
+                    continue
+                split_dir = os.path.join(lang_dir, split)
+                list_path = os.path.join(split_dir, "label.txt")
+                wav_dir = os.path.join(split_dir, "wav")
 
-            if not os.path.exists(list_path):
-                continue
+                if not os.path.exists(list_path):
+                    continue
 
-            with open(list_path, "r") as f:
-                for line in f:
-                    filename, label = line.strip().split()
-                    self.entries.append(
-                        {
-                            "filename": filename,
-                            "label": label,
-                            "wav_dir": wav_dir,
-                            "language": self.train_lang,
-                            "subset": split,
-                        }
-                    )
+                with open(list_path, "r") as f:
+                    for line in f:
+                        filename, label = line.strip().split()
+                        self.entries.append(
+                            {
+                                "filename": filename,
+                                "label": label,
+                                "wav_dir": wav_dir,
+                                "language": lang,
+                                "subset": split,
+                            }
+                        )
 
         # Testing
-        lang_dir = os.path.join(root, self.test_lang)
-        for split in ["test"]:
-            if subset and split != subset:
-                continue
+        for lang in self.test_lang:
+            lang_dir = os.path.join(root, lang)
+            for split in ["test"]:
+                if subset and split != subset:
+                    continue
 
-            split_dir = os.path.join(lang_dir, split)
-            list_path = os.path.join(split_dir, "label.txt")
-            wav_dir = os.path.join(split_dir, "wav")
-            if not os.path.exists(list_path):
-                continue
+                split_dir = os.path.join(lang_dir, split)
+                list_path = os.path.join(split_dir, "label.txt")
+                wav_dir = os.path.join(split_dir, "wav")
+                if not os.path.exists(list_path):
+                    continue
 
-            with open(list_path, "r") as f:
-                for line in f:
-                    filename, label = line.strip().split()
-                    self.entries.append(
-                        {
-                            "filename": filename,
-                            "label": label,
-                            "wav_dir": wav_dir,
-                            "language": self.test_lang,
-                            "subset": split,
-                        }
-                    )
+                with open(list_path, "r") as f:
+                    for line in f:
+                        filename, label = line.strip().split()
+                        self.entries.append(
+                            {
+                                "filename": filename,
+                                "label": label,
+                                "wav_dir": wav_dir,
+                                "language": lang,
+                                "subset": split,
+                            }
+                        )
 
     def __len__(self):
         return len(self.entries)

@@ -315,8 +315,12 @@ class RawNet(nn.Module):
         self.gru.flatten_parameters()
         x, _ = self.gru(x)
         x = x[:, -1, :]
-        x = self.fc1_gru(x)
-        x = self.fc2_gru(x)
+        emb = self.fc1_gru(x)
+        out = self.fc2_gru(emb)
+
+        emb = torch.stack(list(emb), dim=0)
+
+        return emb, out
 
 
         #output = F.softmax(x, dim=1)

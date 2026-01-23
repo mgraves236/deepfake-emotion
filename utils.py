@@ -17,6 +17,17 @@ from timm.layers.trace_utils import _assert
 from timm.layers.weight_init import trunc_normal_
 
 
+def get_last_k_checkpoints(config, run_id, last_epoch, k):
+    step = config["training"]["save_interval"]
+    ckpts = []
+    for e in range(last_epoch, last_epoch - k * step, -step):
+        path = os.path.join(config["checkpoint"]["path"], run_id, f"model_epoch_{e}.pth")
+        print(path)
+        if os.path.exists(path):
+            ckpts.append(path)
+    return ckpts
+
+
 def get_logger(name: str | None = None) -> logging.Logger:
     logger_name = name or __name__
     logger = logging.getLogger(logger_name)
@@ -63,19 +74,10 @@ def seed_everything(seed=42):
     os.environ["PYTHONHASHSEED"] = str(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
 
-
-class FiLMFusion(nn.Module):
-    def __init__(self, df_size, emo_size):
-        super().__init__()
-        self.film_gen = nn.Linear(emo_size, 2 * df_size)
-
-    def forward(self, df_emb, emo_emb):
-        gamma_beta = self.film_gen(emo_emb)
-        gamma, beta = gamma_beta.chunk(2, dim=-1)
-        return gamma * df_emb + beta
 
 
 """

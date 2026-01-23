@@ -14,10 +14,14 @@ class EmoSpoofTTSDataset(Dataset):
         root: str,
         esd_root: str,
         config: dict,
+        train_speakers: list,
+        dev_speakers: list,
+        test_speakers: list,
         model_split: dict | None = None,
         speaker_gender_map: dict | None = None,
         subset: str | None = None,
         aug: bool = False,
+
     ):
         self.config = config
         self.root = root
@@ -27,6 +31,9 @@ class EmoSpoofTTSDataset(Dataset):
         self.entries = []
         self.aug = aug
         self.metadata_map = self.__load_wav_list__(os.path.join(root, "wav_list", "wav_list"))
+        # self.train_speakers = train_speakers
+        # self.dev_speakers = dev_speakers
+        # self.test_speakers = test_speakers
         # Split speakers for train, dev, test
         speakers = sorted(
             [
@@ -39,9 +46,9 @@ class EmoSpoofTTSDataset(Dataset):
         rng.shuffle(speakers)
         n_train = 4
         n_dev = 2
-        train_speakers = speakers[:n_train]
-        dev_speakers = speakers[n_train : n_train + n_dev]
-        test_speakers = speakers[n_train + n_dev :]
+        self.train_speakers = speakers[:n_train]
+        self.dev_speakers = speakers[n_train : n_train + n_dev]
+        self.test_speakers = speakers[n_train + n_dev :]
 
         self.target_sr = self.config["audio"]["target_sr"]
         self.target_len_s = self.config["audio"]["target_len_s"]
@@ -49,7 +56,9 @@ class EmoSpoofTTSDataset(Dataset):
         self.rawboost_algo = self.config["training"]["rawboost_algo"]
         self.label_mapping = self.config["dataset_mapping"]["label_mapping"]
 
-        subset_to_speakers = {"train": train_speakers, "dev": dev_speakers, "test": test_speakers}
+        subset_to_speakers = {"train": self.train_speakers, "dev": self.dev_speakers, "test": self.test_speakers}
+
+        print("train ", self.train_speakers, " dev ",self.dev_speakers, " test ", self.test_speakers)
 
         for split_name, spk_list in subset_to_speakers.items():
             model_dir = model_split[split_name]
@@ -143,6 +152,13 @@ class EmoSpoofTTSDataset(Dataset):
 
         if self.aug and random.random() < self.aug_prob:
             waveform = apply_augmentation(waveform=waveform, sr=self.target_sr, algorithm=self.rawboost_algo)
+
+
+        if not isinstance(waveform, torch.Tensor):
+            waveform = torch.from_numpy(waveform).float()
+
+        if not isinstance(waveform, torch.Tensor):
+            raise TypeError(f"Got {type(waveform)} from {audio_path}")
 
         sample = {
             "waveform": waveform,

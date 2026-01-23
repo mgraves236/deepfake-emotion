@@ -63,8 +63,58 @@ class W2V2Bert_AASIST(nn.Module):
 
     def forward(self, x) -> torch.Tensor:
         embedding = self.wav2vec2(x)
+
         emb, out = self.aasist(embedding)
         return emb, out
+
+
+class W2V2Bert_AASIST_HiddenStates(nn.Module):
+    def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
+        super().__init__()
+        self.device = device
+        self.wav2vec2 = Wav2Vec2BERT_HiddenStates(freeze_encoder=freeze_encoder, device=device)
+        self.aasist = AASIST(ssl_out_dim=self.wav2vec2.output_dim, device=device)
+
+    def forward(self, x) -> torch.Tensor:
+        emb = self.wav2vec2(x)
+
+        # emb, out = self.aasist(embedding)
+        return emb
+
+
+class Wav2Vec2BERT_HiddenStates(nn.Module):
+    def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
+        super().__init__()
+        self.model = Wav2Vec2BertModel.from_pretrained(
+            "facebook/w2v-bert-2.0",
+            output_hidden_states=True
+        )
+        self.preprocessor = AutoFeatureExtractor.from_pretrained(
+            "facebook/w2v-bert-2.0", sampling_rate=16_000
+        )
+        self.freeze_encoder = freeze_encoder
+        self.device = device
+
+        if self.freeze_encoder:
+            logging.info("Freezing encoder parameters")
+            for p in self.model.parameters():
+                p.requires_grad_(False)
+
+    def forward(self, x: Tensor, sample_rate: int = 16_000):
+        x_pp = self.preprocessor(
+            x.cpu().numpy(), sampling_rate=sample_rate, return_tensors="pt"
+        )
+        x_pp = x_pp.to(self.device)
+        # self.model.to(device)
+        outputs = self.model(**x_pp)
+        hidden_states = outputs.hidden_states
+
+        hs = torch.stack(hidden_states, dim=0)
+        return hs
+
+    @property
+    def output_dim(self) -> int:
+        return self.model.config.hidden_size
 
 
 class W2V2XLSR_AASIST(nn.Module):
@@ -707,4 +757,6 @@ class AASIST(nn.Module):
         output = self.out_layer(last_hidden)
 
         return last_hidden, output
+        # return torch.cat([out_T, out_S], dim=1), output
+
 

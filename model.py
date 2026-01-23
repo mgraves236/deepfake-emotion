@@ -6,7 +6,192 @@ from encoders.feature_extractors import (EmoWav2VecEncoder, Emotion2VecEncoder,
                                          Wav2Vec2_XLSR, Wav2Vec2Encoder,
                                          WavLMEncoder, RawNet2Encoder, W2VBertAssistEncoder)
 
-from utils import FiLMFusion, CrossBottleneckAttn1D
+from utils import CrossBottleneckAttn1D
+
+
+class CrossAttentionFusion(nn.Module):
+    def __init__(self, emo_size, df_size, dropout_v):
+        super().__init__()
+        self.emo_size = emo_size
+        self.df_size = df_size
+        self.cross_attention = nn.MultiheadAttention(
+            embed_dim=df_size // 4, num_heads=1, batch_first=True, dropout=dropout_v
+        )
+
+    def forward(self, emo_emb, df_emb):
+        # Cross-attention
+        # Q, K, V
+        emo_emb = self.emo_projection(emo_emb)
+        emo_emb = emo_emb.view(emo_emb.shape[0], 4, self.df_size // 4)
+        df_emb = df_emb.view(emo_emb.shape[0], 4, self.df_size // 4)
+
+        emb, attn_output_weights = self.cross_attention(df_emb, emo_emb, emo_emb)
+        emb = emb.reshape(emo_emb.shape[0], self.df_size)
+        return emb
+
+
+class ConcatFusion(nn.Module):
+    def __init__(self, emo_size, df_size):
+        super().__init__()
+        self.emo_size = emo_size
+        self.df_size = df_size
+        self.concat_project = nn.Linear(emo_size + df_size, df_size)
+
+    def forward(self, emo_emb, df_emb):
+        emb = torch.cat((emo_emb, df_emb), dim=1)
+        emb = self.concat_project(emb)
+        return emb
+
+
+class ConcatAddFusion(nn.Module):
+    def __init__(self, emo_size, df_size):
+        super().__init__()
+        self.emo_size = emo_size
+        self.df_size = df_size
+        self.emo_projection = nn.Linear(emo_size, df_size)
+
+    def forward(self, emo_emb, df_emb):
+        emo_emb = self.emo_projection(emo_emb)
+        emb = emo_emb + df_emb
+        return emb
+
+
+class ConcatAddAlphaFusion(nn.Module):
+    def __init__(self, emo_size, df_size):
+        super().__init__()
+        self.emo_size = emo_size
+        self.df_size = df_size
+        self.emo_projection = nn.Linear(emo_size, df_size)
+        self.alpha = nn.Parameter(torch.tensor(0.05))
+
+    def forward(self, emo_emb, df_emb):
+        emo_emb = self.emo_projection(emo_emb)
+        emb = self.alpha * emo_emb + (1 - self.alpha) * df_emb
+        return emb
+
+
+class GateFusion(nn.Module):
+    def __init__(self, emo_size, df_size):
+        super().__init__()
+        self.emo_size = emo_size
+        self.df_size = df_size
+        self.emo_projection = nn.Linear(emo_size, df_size)
+        self.gate_layer = nn.Linear(2 * df_size, df_size)
+
+    def forward(self, emo_emb, df_emb):
+        emo_emb = self.emo_projection(emo_emb)
+        gate_input = torch.cat((emo_emb, df_emb), dim=1)
+        # Feature-wise gate
+        gate = torch.sigmoid(self.gate_layer(gate_input))
+        emb = gate * emo_emb + (1 - gate) * df_emb
+        return emb
+
+
+class CoAttentionFusion(nn.Module):
+    def __init__(self, emo_size, df_size, dropout_v):
+        super().__init__()
+        self.emo_size = emo_size
+        self.df_size = df_size
+
+        self.cross_attention = nn.MultiheadAttention(
+            embed_dim=self.df_size // 4, num_heads=1, batch_first=True, dropout=dropout_v
+        )
+        self.emo_projection = nn.Linear(self.emo_size, self.df_size)
+
+    def forward(self, emo_emb, df_emb):
+        emo_emb = self.emo_projection(emo_emb)
+        emo_emb = emo_emb.view(emo_emb.shape[0], 4, self.df_size // 4)
+        df_emb = df_emb.view(emo_emb.shape[0], 4, self.df_size // 4)
+
+        emo_to_df, _ = self.cross_attention(df_emb, emo_emb, emo_emb)
+        df_to_emo, _ = self.cross_attention(emo_emb, df_emb, df_emb)
+        emb = emo_to_df + df_to_emo
+        emb = emb.reshape(emo_emb.shape[0], self.df_size)
+        return emb
+
+
+class FilmFusion(nn.Module):
+    def __init__(self, emo_size, df_size):
+        super().__init__()
+        self.emo_size = emo_size
+        self.df_size = df_size
+        self.film_gen = nn.Linear(self.emo_size, 2 * self.df_size)
+
+    def forward(self, emo_emb, df_emb):
+        gamma_beta = self.film_gen(emo_emb)
+        gamma, beta = gamma_beta.chunk(2, dim=-1)
+        return gamma * df_emb + beta
+
+
+class MivoloFusion(nn.Module):
+    def __init__(self, emo_size, df_size):
+        super().__init__()
+        self.emo_size = emo_size
+        self.df_size = df_size
+
+        self.proj1 = nn.Conv1d(
+            1, 64, kernel_size=3, stride=2
+        )
+        self.proj2 = nn.Conv1d(
+            1, 64, kernel_size=3, stride=2
+        )
+        self.mivolo_layer = CrossBottleneckAttn1D(dim=64, feat_size=(self.df_size - 1) // 2)
+        self.proj3 = nn.Linear((self.df_size - 1) // 2, self.df_size)
+        self.emo_projection = nn.Linear(self.emo_size, self.df_size)
+
+    def forward(self, emo_emb, df_emb):
+        df_emb = df_emb.unsqueeze(1)  # B, 1024 -> B, 1, 1024
+        emo_emb = emo_emb.unsqueeze(1)  # B, 1024 -> B, 1, 1024
+        emo_emb = self.emo_projection(emo_emb)
+        df_emb_proj = self.proj1(df_emb)  # B, 64, 511
+        emo_emb_proj = self.proj2(emo_emb)  # B, 64, 511
+        x = torch.cat((df_emb_proj, emo_emb_proj), dim=1)
+        emb = self.mivolo_layer(x)  # B, 64, 511
+        emb = emb.mean(dim=1)
+        emb = emb.unsqueeze(1)
+        emb = self.proj3(emb)
+        emb = emb.squeeze(1)
+        return emb
+
+
+class ConditionedResidualFusion(nn.Module):
+    def __init__(self, emo_size, df_size, dropout_v):
+        super().__init__()
+        self.emo_size = emo_size
+        self.df_size = df_size
+
+        self.dim_size = 32
+        self.emo_projection_compress = nn.Sequential(
+            nn.LayerNorm(self.emo_size),
+            nn.Linear(self.emo_size, 128),
+            nn.ReLU(),
+            nn.Dropout(dropout_v),
+            nn.Linear(128, self.dim_size)
+        )
+
+        self.mlp = nn.Sequential(
+            nn.Linear(self.df_size + self.dim_size, self.df_size),
+            nn.ReLU(),
+            nn.Dropout(dropout_v),
+            nn.Linear(self.df_size, self.df_size)
+        )
+
+        self.gate_n = nn.Linear(self.df_size + self.dim_size, 1)
+
+        self.norm = nn.LayerNorm(self.df_size + self.dim_size)
+
+    def forward(self, emo_emb, df_emb):
+        emo_emb = self.emo_projection_compress(emo_emb)
+        z = torch.cat([df_emb, emo_emb], dim=1)
+        z = self.norm(z)
+
+        h = self.mlp(z)
+        alpha = torch.sigmoid(self.gate_n(z))  # [B, 1]
+        emb = df_emb + alpha * h[:, :df_emb.size(1)]
+
+        return emb
+
+
 
 class EmoDeepfakeDetector(nn.Module):
     def __init__(self, fusion : str, emo_model_name: str, df_model_name: str, dropout_v: float, device: str = "cuda", checkpoint_path = ''):
@@ -51,7 +236,7 @@ class EmoDeepfakeDetector(nn.Module):
                 self.df_size = 1024  # 1024
                 self.df_model = RawNet2Encoder(checkpoint_path=checkpoint_path, device=device)
             case "wav2vec-bert-assist":
-                self.df_size = 160  # 160
+                self.df_size = 160
                 self.df_model = W2VBertAssistEncoder(checkpoint_path=checkpoint_path, device=device)
             case _:
                 raise ValueError(f"Invalid deepfake detection model name: {df_model_name}")
@@ -63,34 +248,18 @@ class EmoDeepfakeDetector(nn.Module):
             nn.Linear(128, 1),
         )
 
-        self.emo_projection = nn.Linear(self.emo_size, self.df_size)
-        match self.fusion:
-            case "crossattention":
-                 self.cross_attention = nn.MultiheadAttention(
-                    embed_dim=self.df_size // 4, num_heads=1, batch_first=True, dropout=dropout_v
-                )
-            case "concat":
-                self.concat_project = nn.Linear(self.emo_size + self.df_size, self.df_size)
-            case "gate":
-                self.gate_layer = nn.Linear(2 * self.df_size, self.df_size)
-            case "coattention":
-                self.cross_attention = nn.MultiheadAttention(
-                    embed_dim=self.df_size // 4, num_heads=1, batch_first=True, dropout=dropout_v
-                )
-            case "film":
-                self.film_layer = FiLMFusion(self.df_size, self.emo_size)
-            case "mivolo":
-                self.proj1 = nn.Conv1d(
-                    1, 64, kernel_size=3, stride=2
-                )
-                self.proj2 = nn.Conv1d(
-                    1, 64, kernel_size=3, stride=2
-                )
-                self.mivolo_layer = CrossBottleneckAttn1D(dim=64, feat_size=(self.df_size - 1) // 2)
-                self.proj3 = nn.Linear( (self.df_size - 1) // 2, self.df_size )
-
-
-        self.dropout = nn.Dropout(dropout_v)
+        self.fusion = nn.ModuleDict({
+            "concat": ConcatFusion(self.emo_size, self.df_size),
+            "concat-add": ConcatAddFusion(self.emo_size, self.df_size),
+            "concat-add-alpha": ConcatAddAlphaFusion(self.emo_size, self.df_size),
+            "gate": GateFusion(self.emo_size, self.df_size),
+            "crossattention": CrossAttentionFusion(self.emo_size, self.df_size, dropout_v),
+            "coattention": CoAttentionFusion(self.emo_size, self.df_size, dropout_v),
+            "film": FilmFusion(self.emo_size, self.df_size),
+            "mivolo": MivoloFusion(self.emo_size, self.df_size),
+            "gan": ConditionedResidualFusion( self.emo_size, self.df_size, dropout_v),
+        })
+        self.fusion_module = self.fusion[fusion]
 
     def forward(self, wav):
 
@@ -106,54 +275,7 @@ class EmoDeepfakeDetector(nn.Module):
             emo_emb = F.normalize(emo_emb, p=2, dim=1)
             df_emb = F.normalize(df_emb, p=2, dim=1)
 
-        match self.fusion:
-            case "crossattention":
-                # Cross-attention
-                # Q, K, V
-                emo_emb = self.emo_projection(emo_emb)
-                emo_emb = emo_emb.view(emo_emb.shape[0], 4, self.df_size // 4)
-                df_emb = df_emb.view(emo_emb.shape[0], 4, self.df_size // 4)
-
-                emb, attn_output_weights = self.cross_attention(df_emb, emo_emb, emo_emb)
-                emb = emb.reshape(emo_emb.shape[0], self.df_size)
-            case "concat-add":
-                emo_emb = self.emo_projection(emo_emb)
-                emb = emo_emb + df_emb
-            case "concat":
-                emb = torch.cat((emo_emb, df_emb), dim=1)
-                emb = self.concat_project(emb)
-            case "gate":
-                emo_emb = self.emo_projection(emo_emb)
-                gate_input = torch.cat((emo_emb, df_emb), dim=1)
-                # Feature-wise gate
-                gate = torch.sigmoid(self.gate_layer(gate_input))
-                emb = gate * emo_emb + (1 - gate) * df_emb
-            case "coattention":
-                emo_emb = self.emo_projection(emo_emb)
-                emo_emb = emo_emb.view(emo_emb.shape[0], 4, self.df_size // 4)
-                df_emb = df_emb.view(emo_emb.shape[0], 4, self.df_size // 4)
-
-                emo_to_df, _ = self.cross_attention(df_emb, emo_emb, emo_emb)
-                df_to_emo, _ = self.cross_attention(emo_emb, df_emb, df_emb)
-                emb = emo_to_df + df_to_emo
-                emb = emb.reshape(emo_emb.shape[0], self.df_size)
-
-            case "film":
-                emb = self.film_layer(df_emb, emo_emb) # 1, 1024
-
-            case "mivolo":
-                df_emb = df_emb.unsqueeze(1)  # B, 1024 -> B, 1, 1024
-                emo_emb = emo_emb.unsqueeze(1)  # B, 1024 -> B, 1, 1024
-                emo_emb = self.emo_projection(emo_emb)
-                df_emb_proj = self.proj1(df_emb)  # B, 64, 511
-                emo_emb_proj = self.proj2(emo_emb)  # B, 64, 511
-                x = torch.cat((df_emb_proj, emo_emb_proj), dim=1)
-                emb = self.mivolo_layer(x)  # B, 64, 511
-                emb = emb.mean(dim=1)
-                emb = emb.unsqueeze(1)
-                emb = self.proj3(emb)
-                emb = emb.squeeze(1)
-
+        emb = self.fusion_module(emo_emb, df_emb)
         x = self.head(emb)
         return x
 

@@ -14,9 +14,19 @@ from torch.utils.data import DataLoader
 
 import dataloaders
 from model import EmoDeepfakeDetector
-from recipes.test import test
+from recipes.test import test, test_emofake
+from recipes.test_ensemble import test_ensemble, test_ensemble_ema, test_ensemble_ema_emofake
 from recipes.validate import validate_one_epoch
-from utils import compute_eer, get_logger, seed_everything
+from utils import compute_eer, get_logger, seed_everything, get_last_k_checkpoints
+from datetime import datetime
+
+import os
+
+def resolve_path(path: str) -> str:
+    return os.path.expandvars(path)
+
+
+
 
 logger = get_logger()
 
@@ -40,7 +50,10 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict, logge
     save_interval = config["training"]["save_interval"]
     checkpoint_path = config["checkpoint"]["path"]
 
-    train_dataset, dev_dataset, test_dataset = dataloaders.get_dataset(config)
+    if config["dataset"]["name"] == "emofake":
+        train_dataset, dev_dataset, test_dataset_eng, test_dataset_chin, test_dataset = dataloaders.get_dataset(config)
+    else:
+        train_dataset, dev_dataset, test_dataset = dataloaders.get_dataset(config)
 
     logger.info("Loaded dataloaders")
     logger.info("Train dataset size: %d", len(train_dataset))
@@ -61,23 +74,60 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict, logge
         num_workers=config["training"]["num_workers"],
         pin_memory=True
     )
-    test_loader = DataLoader(
-        test_dataset,
-        batch_size=config["training"]["batch_size"],
-        shuffle=False,
-        num_workers=config["training"]["num_workers"],
-        pin_memory=True
-    )
+    # test_loader = DataLoader(
+    #     test_dataset,
+    #     batch_size=config["training"]["batch_size"],
+    #     shuffle=False,
+    #     num_workers=config["training"]["num_workers"],
+    #     pin_memory=True
+    # )
+
+    if config["dataset"]["name"] == "emofake":
+        test_loader_eng = DataLoader(
+            test_dataset_eng,
+            batch_size=config["training"]["batch_size"],
+            shuffle=False,
+            num_workers=config["training"]["num_workers"],
+            pin_memory=True
+        )
+        test_loader_chin = DataLoader(
+            test_dataset_chin,
+            batch_size=config["training"]["batch_size"],
+            shuffle=False,
+            num_workers=config["training"]["num_workers"],
+            pin_memory=True
+        )
+        test_loader = DataLoader(
+            test_dataset,
+            batch_size=config["training"]["batch_size"],
+            shuffle=False,
+            num_workers=config["training"]["num_workers"],
+            pin_memory=True
+        )
+    else:
+        test_loader = DataLoader(
+            test_dataset,
+            batch_size=config["training"]["batch_size"],
+            shuffle=False,
+            num_workers=config["training"]["num_workers"],
+            pin_memory=True
+        )
+
 
     criterion = nn.BCEWithLogitsLoss()
     optimizer = optim.Adam(model.parameters(), lr=float(config["training"]["learning_rate"]), weight_decay=1e-3)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=num_epochs)
+    best_f1 = 0.0
+    print("Params:", sum(p.numel() for p in model.parameters()))
 
     # Training Loop
-    for epoch in range(num_epochs):
+    for epoch in range(1,num_epochs+1):
+        model.fusion_module.train()
+        model.head.train()
+        num = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        print(num)
         all_preds, all_labels, all_scores = [], [], []
         running_loss, correct, total = 0.0, 0, 0
-        best_f1 = 0.0
         for index, item in enumerate(train_loader):
             waveforms, labels = item["waveform"].to(device), item["label"].to(device)
             logger.info("Processing batch %d", index)
@@ -118,6 +168,7 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict, logge
         )
 
         # Validate model
+        model.eval()
         val_res = validate_one_epoch(model=model, val_loader=dev_loader, criterion=criterion, device=device)
         val_acc = val_res["acc"]
         val_f1 = val_res["f1"]
@@ -154,7 +205,7 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict, logge
             )
             logger.info("Best model saved at epoch %d", epoch)
 
-        if epoch % save_interval == 0 or epoch == num_epochs - 1:
+        if epoch % save_interval == 0 or epoch == num_epochs:
             torch.save(
                 {
                     "epoch": epoch,
@@ -164,32 +215,179 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict, logge
                 os.path.join(checkpoint_path, run_id, f"model_epoch_{epoch}.pth"),
             )
             logger.info("Model saved at epoch %d", epoch)
-            scheduler.step()
+        scheduler.step()
 
     # Testing
-    checkpoint = torch.load(os.path.join(checkpoint_path, run_id, f"model_epoch_{num_epochs - 1}.pth"))
+    # checkpoint = torch.load(os.path.join(checkpoint_path, run_id, f"model_epoch_{num_epochs}.pth"))
+    # # checkpoint = torch.load("/lustre/pd03/hpc-maggol5711-1754073716/deepfake-emotion/checkpoints/EM-194/model_best.pth")
+    #
+    # model.load_state_dict(checkpoint["model_state_dict"])
+    # model.eval()
+    # print(len(test_loader))
+    # start_time = datetime.now()
+    # test_res_last = test(model=model, test_loader=test_loader, criterion=criterion, device=device)
+    # end_time = datetime.now()
+    # ts = (end_time - start_time).total_seconds()  # total seconds difference
+    # m, s = divmod(ts, 60)
+    # logger.info("%.4f minutes and %.4f seconds", m, s)
+
+    #
+    # test_last_acc = test_res_last["acc"]
+    # test_last_f1 = test_res_last["f1"]
+    # test_last_eer = test_res_last["eer"]
+    # logger.info(
+    #     "TEST LAST MODEL \t ACC %.4f \t F1-SCORE %.4f \t EER %.4f", test_last_acc, test_last_f1, test_last_eer[0]
+    # )
+    #
+    # checkpoint = torch.load(os.path.join(checkpoint_path, run_id, f"model_best.pth"))
+    # model.load_state_dict(checkpoint["model_state_dict"])
+    # model.eval()
+    # test_res_best = test(model=model, test_loader=test_loader, criterion=criterion, device=device)
+    # test_best_acc = test_res_best["acc"]
+    # test_best_f1 = test_res_best["f1"]
+    # test_best_eer = test_res_best["eer"]
+    # logger.info(
+    #     "TEST BEST MODEL \t ACC %.4f \t F1-SCORE %.4f \t EER %.4f", test_best_acc, test_best_f1, test_best_eer[0]
+    # )
+    # Testing
+    checkpoint = torch.load(os.path.join(checkpoint_path, run_id, f"model_epoch_{num_epochs}.pth"))
     # checkpoint = torch.load("/lustre/pd03/hpc-maggol5711-1754073716/deepfake-emotion/checkpoints/EM-194/model_best.pth")
 
     model.load_state_dict(checkpoint["model_state_dict"])
     model.eval()
-    test_res_last = test(model=model, test_loader=test_loader, criterion=criterion, device=device)
-    test_last_acc = test_res_last["acc"]
-    test_last_f1 = test_res_last["f1"]
-    test_last_eer = test_res_last["eer"]
-    logger.info(
-        "TEST LAST MODEL \t ACC %.4f \t F1-SCORE %.4f \t EER %.4f", test_last_acc, test_last_f1, test_last_eer[0]
-    )
+
+    if config["dataset"]["name"] == "emofake":
+        test_res_last = test_emofake(model=model, test_loader=test_loader,  test_loader_eng=test_loader_eng, test_loader_chin=test_loader_chin, criterion=criterion, device=device)
+        test_both_acc = test_res_last["both"]["acc"]
+        test_both_f1 = test_res_last["both"]["f1"]
+        test_both_eer = test_res_last["both"]["eer"]
+        logger.info(
+            "TEST BOTH LAST MODEL \t ACC %.4f \t F1-SCORE %.4f \t EER %.4f", test_both_acc, test_both_f1,
+            test_both_eer[0]
+        )
+        test_chin_acc = test_res_last["chin"]["acc"]
+        test_chin_f1 = test_res_last["chin"]["f1"]
+        test_chin_eer = test_res_last["chin"]["eer"]
+        logger.info(
+            "TEST CHIN LAST MODEL \t ACC %.4f \t F1-SCORE %.4f \t EER %.4f", test_chin_acc, test_chin_f1,
+            test_chin_eer[0]
+        )
+        test_eng_acc = test_res_last["eng"]["acc"]
+        test_eng_f1 = test_res_last["eng"]["f1"]
+        test_eng_eer = test_res_last["eng"]["eer"]
+        logger.info(
+            "TEST ENG LAST MODEL \t ACC %.4f \t F1-SCORE %.4f \t EER %.4f", test_eng_acc, test_eng_f1,
+            test_eng_eer[0]
+        )
+    else:
+        test_res_last = test(model=model, test_loader=test_loader, criterion=criterion, device=device)
+        test_last_acc = test_res_last["acc"]
+        test_last_f1 = test_res_last["f1"]
+        test_last_eer = test_res_last["eer"]
+        logger.info(
+            "TEST LAST MODEL \t ACC %.4f \t F1-SCORE %.4f \t EER %.4f", test_last_acc, test_last_f1,
+            test_last_eer[0]
+        )
 
     checkpoint = torch.load(os.path.join(checkpoint_path, run_id, f"model_best.pth"))
     model.load_state_dict(checkpoint["model_state_dict"])
     model.eval()
-    test_res_best = test(model=model, test_loader=test_loader, criterion=criterion, device=device)
-    test_best_acc = test_res_best["acc"]
-    test_best_f1 = test_res_best["f1"]
-    test_best_eer = test_res_best["eer"]
-    logger.info(
-        "TEST BEST MODEL \t ACC %.4f \t F1-SCORE %.4f \t EER %.4f", test_best_acc, test_best_f1, test_best_eer[0]
+
+    if config["dataset"]["name"] == "emofake":
+        test_res_best = test_emofake(model=model, test_loader=test_loader, test_loader_eng=test_loader_eng,
+                                     test_loader_chin=test_loader_chin, criterion=criterion, device=device)
+        test_both_acc = test_res_best["both"]["acc"]
+        test_both_f1 = test_res_best["both"]["f1"]
+        test_both_eer = test_res_best["both"]["eer"]
+        logger.info(
+            "TEST BOTH BEST MODEL \t ACC %.4f \t F1-SCORE %.4f \t EER %.4f", test_both_acc, test_both_f1,
+            test_both_eer[0]
+        )
+        test_chin_acc = test_res_best["chin"]["acc"]
+        test_chin_f1 = test_res_best["chin"]["f1"]
+        test_chin_eer = test_res_best["chin"]["eer"]
+        logger.info(
+            "TEST CHIN BEST MODEL \t ACC %.4f \t F1-SCORE %.4f \t EER %.4f", test_chin_acc, test_chin_f1,
+            test_chin_eer[0]
+        )
+        test_eng_acc = test_res_best["eng"]["acc"]
+        test_eng_f1 = test_res_best["eng"]["f1"]
+        test_eng_eer = test_res_best["eng"]["eer"]
+        logger.info(
+            "TEST ENG BEST MODEL \t ACC %.4f \t F1-SCORE %.4f \t EER %.4f", test_eng_acc, test_eng_f1,
+            test_eng_eer[0]
+        )
+    else:
+        test_res_best = test(model=model, test_loader=test_loader, criterion=criterion, device=device)
+        test_best_acc = test_res_best["acc"]
+        test_best_f1 = test_res_best["f1"]
+        test_best_eer = test_res_best["eer"]
+        logger.info(
+            "TEST BEST MODEL \t ACC %.4f \t F1-SCORE %.4f \t EER %.4f", test_best_acc, test_best_f1,
+            test_best_eer[0]
+        )
+
+
+    # Testing ensemble
+    last_k_checkpoints = get_last_k_checkpoints(
+        config=config,
+        run_id=run_id,
+        last_epoch=num_epochs,
+        k=3
     )
+    # start_time = datetime.now()
+    if config["dataset"]["name"] == "emofake":
+        test_res_ensemble_last = test_ensemble_ema_emofake(
+            model=model,
+            checkpoints=last_k_checkpoints,
+            test_loader=test_loader,
+            test_loader_eng=test_loader_eng,
+            test_loader_chin=test_loader_chin,
+            device=device)
+        logger.info(
+            "TEST ENSEMBLE BOTH LAST %d \t ACC %.4f \t F1 %.4f \t EER %.4f",
+            len(last_k_checkpoints),
+            test_res_ensemble_last["both"]["acc"],
+            test_res_ensemble_last["both"]["f1"],
+            test_res_ensemble_last["both"]["eer"][0],
+        )
+        logger.info(
+            "TEST ENSEMBLE ENG LAST %d \t ACC %.4f \t F1 %.4f \t EER %.4f",
+            len(last_k_checkpoints),
+            test_res_ensemble_last["eng"]["acc"],
+            test_res_ensemble_last["eng"]["f1"],
+            test_res_ensemble_last["eng"]["eer"][0],
+        )
+        logger.info(
+            "TEST ENSEMBLE CHIN LAST %d \t ACC %.4f \t F1 %.4f \t EER %.4f",
+            len(last_k_checkpoints),
+            test_res_ensemble_last["chin"]["acc"],
+            test_res_ensemble_last["chin"]["f1"],
+            test_res_ensemble_last["chin"]["eer"][0],
+        )
+    else:
+        test_res_ensemble_last = test_ensemble_ema(
+            model=model,
+            checkpoints=last_k_checkpoints,
+            test_loader=test_loader,
+            device=device
+        )
+        logger.info(
+            "TEST ENSEMBLE LAST %d \t ACC %.4f \t F1 %.4f \t EER %.4f",
+            len(last_k_checkpoints),
+            test_res_ensemble_last["acc"],
+            test_res_ensemble_last["f1"],
+            test_res_ensemble_last["eer"][0],
+        )
+    #
+    # end_time = datetime.now()
+    # ts = (end_time - start_time).total_seconds()  # total seconds difference
+    # m, s = divmod(ts, 60)
+    # logger.info("ENSEMBLE %.4f minutes and %.4f seconds", m, s)
+    #
+
+
+
 
 
 if __name__ == "__main__":
@@ -210,7 +408,10 @@ if __name__ == "__main__":
     logger.info("Neptune run ID: %s", run_id)
 
     # Create output directory and copy config
-    output_dir = Path(config["checkpoint"]["path"]) / run_id
+    # ckpt_path = resolve_path(config["checkpoint"]["path"])
+    raw_path = config["checkpoint"]["path"]
+    ckpt_path = os.path.expandvars(raw_path)
+    output_dir = Path(ckpt_path) / run_id
     output_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy(args.config_path, output_dir / "config.yaml")
     logger.info("Created output directory and copied config - %s", output_dir)
@@ -220,13 +421,15 @@ if __name__ == "__main__":
 
     emo_model_name = config["emo_model"]["name"]
     df_model_name = config["df_model"]["name"]
+    fusion = config["fusion"]
     dropout_v = config["training"]["dropout_v"]
     rd_seed = config["training"]["rd_seed"]
 
     fusion_type = config["fusion"]
 
     logger.info(
-        "Initializing EmoDeepfakeDetector with emo_model_name='%s', df_model_name='%s', dropout_v=%.3f",
+        "Initializing EmoDeepfakeDetector with fusion='%s, emo_model_name='%s', df_model_name='%s', dropout_v=%.3f",
+        fusion,
         emo_model_name,
         df_model_name,
         dropout_v,

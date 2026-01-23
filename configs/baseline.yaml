@@ -1,51 +1,52 @@
-emofake_dir: "/lustre/pd03/hpc-maggol5711-1754073716/datasets/emofake"
-emospooftts_dir: "/lustre/pd03/hpc-maggol5711-1754073716/datasets/EmoSpoofTTS"
-esd_dir: "/lustre/pd03/hpc-maggol5711-1754073716/datasets/esd/Emotion Speech Dataset"
+emofake_dir: "/lustre/pd03/hpc-maggol5711-1756566341/datasets/emofake"
+emospooftts_dir: "/lustre/pd03/hpc-maggol5711-1756566341/datasets/EmoSpoofTTS"
+esd_dir: "/lustre/pd03/hpc-maggol5711-1756566341/datasets/esd/Emotion Speech Dataset"
 
 emo_model:
-  name: "emotion2vec" # ["emotion2vec", "wav2vec"]
+  name: "wav2vec" # ["emotion2vec", "wav2vec"]
 
 df_model:
-  name: "rawnet2" # ["wav2vec", "wavlm", "lfcc", "unispeech-sat", "rawnet2", rawnet2-rawboost", "wav2vec-bert-assist"]
+  name: "unispeech-sat" # ["wav2vec", "wavlm", "lfcc", "unispeech-sat", "rawnet2", "rawnet2-rawboost", "wav2vec-bert-assist", "wav2vec-bert-hs"]
 
-fusion: "crossattention" # ["crossattention", "concat", "concat-add", "film", "gate", "coattention"]
+fusion: "mivolo" # ["crossattention", "concat", "concat-add", "film", "gate", "coattention", "mivolo"]
 
 dataset:
-  name: "emospooftts" # ["emofake", "emospooftts"]
+  name: "emofake" # ["emofake", "emospooftts", "asv19", "emodatasets"]
 
 # When using emofake specify trainig language and testing langauge
 language:
-  train: "English"  # [Chinese, English]
-  test: "English" # [Chinese, English]
+  train: "English"  # [Chinese, English, both]
+  test: "English" # [Chinese, English, both]
 
 audio:
   target_sr: 16000
   target_len_s: 4
 
 training:
-  batch_size: 8
+  batch_size: 64
   num_epochs: 50
-  learning_rate: 1e-4
-  save_interval: 10
-  dropout_v: 0.4
-  aug_prob: 0.5
+  learning_rate: 1e-5
+  save_interval: 1
+  dropout_v: 0.3
+  aug_prob: 0.2
   rawboost_algo: "rawboost_4"
   num_workers: 4
   seeds: [93829758, 93847482, 69620752, 85127261, 51385573]
   rd_seed: 93829758
 
 checkpoint:
-  path: "/lustre/pd03/hpc-maggol5711-1754073716/deepfake-emotion/checkpoints"
+  path: "/lustre/pd03/hpc-maggol5711-1756566341/deepfake-emotion/checkpoints"
 
 pretrained_checkpoints:
-  rawnet2: "/lustre/pd03/hpc-maggol5711-1754073716/encoders/checkpoints/rawnet2/checkpoint_best__epoch_4__val_loss_0.0421.pt"
-  rawnet2-rawboost: "/lustre/pd03/hpc-maggol5711-1754073716/encoders/checkpoints/rawnet2-augment-rawboost20_/checkpoint_best__epoch_4__val_loss_0.0443.pt"
-  wav2vec-bert-assist: "/lustre/pd03/hpc-maggol5711-1754073716/encoders/checkpoints/w2vbert_aasist-finetune/checkpoint_best__epoch_4__val_loss_0.0476-001-001.pt"
+  rawnet2: "/lustre/pd03/hpc-maggol5711-1756566341/encoders/checkpoints/rawnet2/checkpoint_best__epoch_4__val_loss_0.0421.pt"
+  rawnet2-rawboost: "/lustre/pd03/hpc-maggol5711-1756566341/encoders/checkpoints/rawnet2-augment-rawboost20_/checkpoint_best__epoch_4__val_loss_0.0443.pt"
+  wav2vec-bert-assist: "/lustre/pd03/hpc-maggol5711-1756566341/encoders/checkpoints/w2vbert_aasist-finetune/checkpoint_best__epoch_4__val_loss_0.0476-001-001.pt"
 
 dataset_mapping:
   label_mapping:
     spoof: 1
     bonafide: 0
+    bona-fide: 0
 
   esd_gendermap:
     "0006": "m"
