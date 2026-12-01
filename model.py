@@ -6,8 +6,6 @@ from encoders.feature_extractors import (EmoWav2VecEncoder, Emotion2VecEncoder,
                                          Wav2Vec2_XLSR, Wav2Vec2Encoder,
                                          WavLMEncoder, RawNet2Encoder, W2VBertAssistEncoder)
 
-from utils import CrossBottleneckAttn1D
-
 
 class CrossAttentionFusion(nn.Module):
     def __init__(self, emo_size, df_size, dropout_v):
@@ -123,37 +121,6 @@ class FilmFusion(nn.Module):
         return gamma * df_emb + beta
 
 
-class MivoloFusion(nn.Module):
-    def __init__(self, emo_size, df_size):
-        super().__init__()
-        self.emo_size = emo_size
-        self.df_size = df_size
-
-        self.proj1 = nn.Conv1d(
-            1, 64, kernel_size=3, stride=2
-        )
-        self.proj2 = nn.Conv1d(
-            1, 64, kernel_size=3, stride=2
-        )
-        self.mivolo_layer = CrossBottleneckAttn1D(dim=64, feat_size=(self.df_size - 1) // 2)
-        self.proj3 = nn.Linear((self.df_size - 1) // 2, self.df_size)
-        self.emo_projection = nn.Linear(self.emo_size, self.df_size)
-
-    def forward(self, emo_emb, df_emb):
-        df_emb = df_emb.unsqueeze(1)  # B, 1024 -> B, 1, 1024
-        emo_emb = emo_emb.unsqueeze(1)  # B, 1024 -> B, 1, 1024
-        emo_emb = self.emo_projection(emo_emb)
-        df_emb_proj = self.proj1(df_emb)  # B, 64, 511
-        emo_emb_proj = self.proj2(emo_emb)  # B, 64, 511
-        x = torch.cat((df_emb_proj, emo_emb_proj), dim=1)
-        emb = self.mivolo_layer(x)  # B, 64, 511
-        emb = emb.mean(dim=1)
-        emb = emb.unsqueeze(1)
-        emb = self.proj3(emb)
-        emb = emb.squeeze(1)
-        return emb
-
-
 class ConditionedResidualFusion(nn.Module):
     def __init__(self, emo_size, df_size, dropout_v):
         super().__init__()
@@ -256,7 +223,6 @@ class EmoDeepfakeDetector(nn.Module):
             "crossattention": CrossAttentionFusion(self.emo_size, self.df_size, dropout_v),
             "coattention": CoAttentionFusion(self.emo_size, self.df_size, dropout_v),
             "film": FilmFusion(self.emo_size, self.df_size),
-            "mivolo": MivoloFusion(self.emo_size, self.df_size),
             "gan": ConditionedResidualFusion( self.emo_size, self.df_size, dropout_v),
         })
         self.fusion_module = self.fusion[fusion]
@@ -271,9 +237,8 @@ class EmoDeepfakeDetector(nn.Module):
         if df_emb.dim() == 3:
             df_emb = df_emb.mean(dim=1)
 
-        if self.fusion != "mivolo":
-            emo_emb = F.normalize(emo_emb, p=2, dim=1)
-            df_emb = F.normalize(df_emb, p=2, dim=1)
+        emo_emb = F.normalize(emo_emb, p=2, dim=1)
+        df_emb = F.normalize(df_emb, p=2, dim=1)
 
         emb = self.fusion_module(emo_emb, df_emb)
         x = self.head(emb)
@@ -282,6 +247,6 @@ class EmoDeepfakeDetector(nn.Module):
 
 
 if __name__ == "__main__":
-    model = EmoDeepfakeDetector(fusion="mivolo", emo_model_name="wav2vec", df_model_name="wav2vec", dropout_v=0.5, device="cpu")
+    model = EmoDeepfakeDetector(fusion="concat", emo_model_name="wav2vec", df_model_name="wav2vec", dropout_v=0.5, device="cpu")
     print(model)
     print(model.forward(torch.randn(1, 16000)))

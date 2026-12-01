@@ -2,13 +2,13 @@ import argparse
 import os
 import shutil
 from pathlib import Path
+from uuid import uuid4
 from sys import flags
 
 import torch
 import torch.nn as nn
 import torch.optim as optim
 import yaml
-from neptune_config import run
 from sklearn.metrics import f1_score
 from torch.utils.data import DataLoader
 
@@ -17,9 +17,6 @@ from model import EmoDeepfakeDetector
 from recipes.test import test
 from recipes.validate import validate_one_epoch
 from utils import compute_eer, get_logger, seed_everything
-tmpdir = os.environ.get("TMPDIR", "/tmp")
-
-os.environ["NEPTUNE_DATA_DIR"] = tmpdir
 
 
 logger = get_logger()
@@ -37,7 +34,7 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def train_and_test_model(model: nn.Module, device: str, run, config: dict, logger):
+def train_and_test_model(model: nn.Module, device: str, run_id: str, config: dict, logger):
     # Extract config values
     num_epochs = config["training"]["num_epochs"]
     save_interval = config["training"]["save_interval"]
@@ -139,10 +136,6 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict, logge
         epoch_eer = compute_eer(all_labels, all_scores)
         loss = running_loss / len(train_loader)
 
-        run["train/acc"].log(epoch_acc)
-        run["train/f1"].log(epoch_f1)
-        run["train/eer"].log(epoch_eer[0])
-        run["train/loss"].log(loss)
 
         logger.info(
             "TRAINING\t EPOCH %d \t ACC %.4f \t F1-SCORE %.4f \t EER %.4f \t LOSS %.4f",
@@ -160,10 +153,6 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict, logge
         val_eer = val_res["eer"]
         val_loss = val_res["loss"]
 
-        run["val/acc"].log(val_acc)
-        run["val/f1"].log(val_f1)
-        run["val/eer"].log(val_eer[0])
-        run["val/loss"].log(val_loss)
 
         logger.info(
             "VALIDATION\t EPOCH %d \t ACC %.4f \t F1-SCORE %.4f \t EER %.4f \t LOSS %.4f",
@@ -174,7 +163,6 @@ def train_and_test_model(model: nn.Module, device: str, run, config: dict, logge
             val_loss,
         )
 
-        run_id = run["sys/id"].fetch()
         exists = os.path.exists(os.path.join(checkpoint_path, run_id))
         if not exists:
             os.makedirs(os.path.join(checkpoint_path, run_id))
@@ -298,13 +286,13 @@ if __name__ == "__main__":
     logger.info("Seeding everything with seed: %d", seed)
     seed_everything(seed)
 
-    # Log Neptune run ID
-    run_id = run["sys/id"].fetch()
-    logger.info("Neptune run ID: %s", run_id)
+    run_id = uuid4().hex
+    logger.info("Run ID: %s", run_id)
 
     # Create output directory and copy config
+    config["checkpoint"]["path"] = os.path.expandvars(config["checkpoint"]["path"])
     output_dir = Path(config["checkpoint"]["path"]) / run_id
-    output_dir.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=False)
     shutil.copy(args.config_path, output_dir / "config.yaml")
     logger.info("Created output directory and copied config - %s", output_dir)
 
@@ -344,5 +332,5 @@ if __name__ == "__main__":
                                         dropout_v=dropout_v).to(device)
 
     logger.info("Starting training and testing...")
-    train_and_test_model(model, device, run, config, logger)
+    train_and_test_model(model, device, run_id, config, logger)
     logger.info("Training and testing finished.")

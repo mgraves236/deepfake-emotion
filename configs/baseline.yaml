@@ -8,7 +8,7 @@ emo_model:
 df_model:
   name: "unispeech-sat" # ["wav2vec", "wavlm", "lfcc", "unispeech-sat", "rawnet2", "rawnet2-rawboost", "wav2vec-bert-assist", "wav2vec-bert-hs"]
 
-fusion: "mivolo" # ["crossattention", "concat", "concat-add", "film", "gate", "coattention", "mivolo"]
+fusion: "concat" # ["crossattention", "concat", "concat-add", "concat-add-alpha", "film", "gate", "coattention", "gan"]
 
 dataset:
   name: "emofake" # ["emofake", "emospooftts", "asv19", "emodatasets"]

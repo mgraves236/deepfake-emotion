@@ -5,8 +5,6 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor
 
-import torch
-from torch import Tensor, nn
 from transformers import AutoFeatureExtractor, Wav2Vec2BertModel, Wav2Vec2Model, Wav2Vec2FeatureExtractor
 
 import logging
@@ -28,18 +26,6 @@ class W2V2Base_MLP(nn.Module):
         embedding = self.wav2vec2(x)
         embedding = embedding.mean(dim=1)
         return self.mlp(embedding)
-
-
-class W2V2Base_AASIST(nn.Module):
-    def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
-        super().__init__()
-        self.device = device
-        self.wav2vec2 = Wav2Vec2Base(freeze_encoder=freeze_encoder, device=device)
-        self.aasist = AASIST(ssl_out_dim=self.wav2vec2.output_dim, device=device)
-
-    def forward(self, x) -> torch.Tensor:
-        embedding = self.wav2vec2(x)
-        return self.aasist(embedding)
 
 
 class W2V2Base_AASIST(nn.Module):
@@ -362,42 +348,29 @@ class HtrgGraphAttentionLayer(nn.Module):
         x1  :(#bs, #node, #dim)
         x2  :(#bs, #node, #dim)
         '''
-        # print('x1',x1.shape)
-        # print('x2',x2.shape)
         num_type1 = x1.size(1)
         num_type2 = x2.size(1)
-        # print('num_type1',num_type1)
-        # print('num_type2',num_type2)
         x1 = self.proj_type1(x1)
-        # print('proj_type1',x1.shape)
         x2 = self.proj_type2(x2)
-        # print('proj_type2',x2.shape)
         x = torch.cat([x1, x2], dim=1)
-        # print('Concat x1 and x2',x.shape)
 
         if master is None:
             master = torch.mean(x, dim=1, keepdim=True)
-            # print('master',master.shape)
         # apply input dropout
         x = self.input_drop(x)
 
         # derive attention map
         att_map = self._derive_att_map(x, num_type1, num_type2)
-        # print('master',master.shape)
         # directional edge for master node
         master = self._update_master(x, master)
-        # print('master',master.shape)
         # projection
         x = self._project(x, att_map)
-        # print('proj x',x.shape)
         # apply batch norm
         x = self._apply_BN(x)
         x = self.act(x)
 
         x1 = x.narrow(1, 0, num_type1)
-        # print('x1',x1.shape)
         x2 = x.narrow(1, num_type1, num_type2)
-        # print('x2',x2.shape)
         return x1, x2, master
 
     def _update_master(self, x, master):
@@ -575,15 +548,11 @@ class Residual_block(nn.Module):
         else:
             out = x
 
-        # print('out',out.shape)
         out = self.conv1(x)
 
-        # print('aft conv1 out',out.shape)
         out = self.bn2(out)
         out = self.selu(out)
-        # print('out',out.shape)
         out = self.conv2(out)
-        # print('conv2 out',out.shape)
 
         if self.downsample:
             identity = self.conv_downsample(identity)

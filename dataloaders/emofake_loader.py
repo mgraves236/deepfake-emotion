@@ -32,7 +32,6 @@ class EmoFakeDataset(Dataset):
         self.rawboost_algo = config["training"]["rawboost_algo"]
         self.label_mapping = config["dataset_mapping"]["label_mapping"]
         self.train_lang = config["language"]["train"]
-        # self.test_lang = config["language"]["test"]
         self.test_lang = test
         if self.train_lang == "both":
             self.train_lang = ["English", "Chinese"]
@@ -49,33 +48,6 @@ class EmoFakeDataset(Dataset):
             self.test_lang = ["Chinese"]
 
 
-
-        # for language in ["English", "Chinese"]:
-        #     lang_dir = os.path.join(root, language)
-        #
-        #     for split in ["train", "dev", "test"]:
-        #         if subset and split != subset:
-        #             continue
-        #
-        #         split_dir = os.path.join(lang_dir, split)
-        #         list_path = os.path.join(split_dir, "label.txt")
-        #         wav_dir = os.path.join(split_dir, "wav")
-        #
-        #         if not os.path.exists(list_path):
-        #             continue
-        #
-        #         with open(list_path, "r") as f:
-        #             for line in f:
-        #                 filename, label = line.strip().split()
-        #                 self.entries.append(
-        #                     {
-        #                         "filename": filename,
-        #                         "label": label,
-        #                         "wav_dir": wav_dir,
-        #                         "language": language,
-        #                         "subset": split,
-        #                     }
-        #                 )
 
         # Training
         for lang in self.train_lang:
