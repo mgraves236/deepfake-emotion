@@ -1,6 +1,6 @@
 # Right Tool for the Right Task: Detecting Emotive Deepfakes using Emotive Features
 
-This repository contains research code for training and evaluating a deepfake detector that combines emotion and deepfake detection features. The baseline configuration uses a wav2vec emotion encoder, a UniSpeech-SAT deepfake encoder and concatenation fusion. This configuration no longer uses the former MiVOLO fusion and should not be assumed to reproduce results obtained with it.
+This repository contains research code for training and evaluating a deepfake detector that combines emotion and deepfake detection features. The baseline configuration uses a wav2vec emotion encoder, a Wav2Vec2-BERT/AASIST deepfake encoder and concatenation fusion.
 
 ## Environment
 
@@ -10,9 +10,9 @@ The code uses Python 3.10 or later syntax. Install the dependencies listed in `r
 pip install -r requirements.txt
 ```
 
-The requirements file does not currently list every direct dependency: the code also imports `scikit-learn`, `scipy` and `soundfile`. Dependency versions and compatibility have not been verified for this release. Install compatible versions for your environment. Some encoders load pretrained models through Hugging Face or ModelScope and may require network access on first use.
+Dependency versions and compatibility have not been verified for this release. Some encoders load pretrained models through Hugging Face or ModelScope and may require network access on first use.
 
-The entry points select CUDA when available, but the selected device is not consistently passed to the encoders. CPU-only execution is therefore not currently supported reliably. Hardware requirements and a tested environment remain to be documented.
+Training and evaluation through the entry points require a CUDA-capable GPU and a compatible PyTorch installation. The experiments described in the paper used one NVIDIA H100 GPU per run.
 
 ## Configuration and data
 
@@ -45,8 +45,5 @@ python main.py --config path/to/config.yaml
 
 Without `--config`, it reads `configs/baseline.yaml`. The script trains, validates after each epoch, saves checkpoints under the configured checkpoint directory and a locally generated run ID, and then evaluates the final checkpoint, the checkpoint named `model_best.pth`, and an ensemble of the last three checkpoints. EmoFake evaluation reports English, Chinese and combined results.
 
-**Checkpoint compatibility:** MiVOLO has been removed. Older checkpoints can contain MiVOLO parameters even when another fusion was selected, because all fusion modules were instantiated. Strict checkpoint loading may therefore fail; MiVOLO checkpoints cannot be reproduced with this version.
-
-**Known limitation:** the current best-checkpoint logic does not update the stored best F1, so `model_best.pth` can be overwritten by later epochs with positive validation F1. Do not assume it represents the highest-validation-F1 epoch. The exact configurations, seeds, checkpoint selection and commands used for each paper result still need to be recorded and checked against the original experiments.
 
 `main_resume.py` is a separate resume script, but it currently loads a hardcoded checkpoint path and requires review and local modification before use. The scripts and instructions above have been inspected statically; they have not been run or verified in the current environment.

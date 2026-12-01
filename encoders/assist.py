@@ -5,39 +5,9 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor
 
-from transformers import AutoFeatureExtractor, Wav2Vec2BertModel, Wav2Vec2Model, Wav2Vec2FeatureExtractor
+from transformers import AutoFeatureExtractor, Wav2Vec2BertModel
 
 import logging
-
-
-class W2V2Base_MLP(nn.Module):
-    def __init__(self, freeze_encoder: bool = False, device: str = "cuda", w2v_dropout: float = 0.5):
-        super().__init__()
-        self.device = device
-        self.wav2vec2 = Wav2Vec2Base(freeze_encoder=freeze_encoder, device=device)
-        self.mlp = nn.Sequential(
-            nn.Linear(self.wav2vec2.output_dim, 512),
-            nn.GELU(),
-            nn.Dropout(w2v_dropout),
-            nn.Linear(512, 2),
-        )
-
-    def forward(self, x) -> torch.Tensor:
-        embedding = self.wav2vec2(x)
-        embedding = embedding.mean(dim=1)
-        return self.mlp(embedding)
-
-
-class W2V2Base_AASIST(nn.Module):
-    def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
-        super().__init__()
-        self.device = device
-        self.wav2vec2 = Wav2Vec2Base(freeze_encoder=freeze_encoder, device=device)
-        self.aasist = AASIST(ssl_out_dim=self.wav2vec2.output_dim, device=device)
-
-    def forward(self, x) -> torch.Tensor:
-        embedding = self.wav2vec2(x)
-        return self.aasist(embedding)
 
 
 class W2V2Bert_AASIST(nn.Module):
@@ -103,84 +73,12 @@ class Wav2Vec2BERT_HiddenStates(nn.Module):
         return self.model.config.hidden_size
 
 
-class W2V2XLSR_AASIST(nn.Module):
-    def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
-        super().__init__()
-        self.device = device
-        self.wav2vec2 = Wav2Vec2_XLSR(freeze_encoder=freeze_encoder, device=device)
-        self.aasist = AASIST(ssl_out_dim=self.wav2vec2.output_dim, device=device)
-
-    def forward(self, x) -> torch.Tensor:
-        embedding = self.wav2vec2(x)
-        return self.aasist(embedding)
-
-
-class Wav2Vec2Base(nn.Module):
-    def __init__(self, freeze_encoder: bool = False, device: str = "cuda", sr: int = 16_000):
-        super().__init__()
-        self.model = Wav2Vec2Model.from_pretrained("facebook/wav2vec2-base-960h").to(
-            device
-        )
-        self.preprocessor = Wav2Vec2FeatureExtractor.from_pretrained(
-            "facebook/wav2vec2-base-960h", sampling_rate=sr
-        )
-        self.freeze_encoder = freeze_encoder
-        self.device = device
-
-        if self.freeze_encoder:
-            logging.info("Freezing encoder parameters")
-            for p in self.model.parameters():
-                p.requires_grad_(False)
-
-    def forward(self, x: Tensor, sample_rate: int = 16_000):
-        input_values = self.preprocessor(
-            x, return_tensors="pt", sampling_rate=sample_rate
-        ).input_values
-        input_values = input_values.to(self.model.device).squeeze()
-        outputs = self.model(input_values)
-        # hidden_states = hidden_states.mean(1 # B x T x D -> B x D
-        return outputs.last_hidden_state
-
-    @property
-    def output_dim(self) -> int:
-        return self.model.config.hidden_size
-
-
 class Wav2Vec2BERT(nn.Module):
     def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
         super().__init__()
         self.model = Wav2Vec2BertModel.from_pretrained("facebook/w2v-bert-2.0")
         self.preprocessor = AutoFeatureExtractor.from_pretrained(
             "facebook/w2v-bert-2.0", sampling_rate=16_000
-        )
-        self.freeze_encoder = freeze_encoder
-        self.device = device
-
-        if self.freeze_encoder:
-            logging.info("Freezing encoder parameters")
-            for p in self.model.parameters():
-                p.requires_grad_(False)
-
-    def forward(self, x: Tensor, sample_rate: int = 16_000):
-        x_pp = self.preprocessor(
-            x.cpu().numpy(), sampling_rate=sample_rate, return_tensors="pt"
-        )
-        x_pp = x_pp.to(self.device)
-        # self.model.to(device)
-        x = self.model(**x_pp)
-        return x.last_hidden_state
-
-    @property
-    def output_dim(self) -> int:
-        return self.model.config.hidden_size
-
-
-class Wav2Vec2_XLSR(nn.Module):
-    def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
-        super().__init__()
-        self.model = Wav2Vec2Model.from_pretrained("facebook/wav2vec2-large-xlsr-53")
-        self.preprocessor = AutoFeatureExtractor.from_pretrained(
-            "facebook/wav2vec2-large-xlsr-53"
         )
         self.freeze_encoder = freeze_encoder
         self.device = device

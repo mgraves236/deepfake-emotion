@@ -17,7 +17,6 @@ def test(model, test_loader, criterion, device):
             # print(outputs.shape)
             outputs = outputs.to(device)
             #outputs = outputs.mean(dim=2).mean(dim=1) #wav2vec
-            #outputs = outputs.mean(dim=2).mean(dim=1).mean(dim=1).mean(dim=1)   # lfcc
             # outputs = outputs.mean(dim=1) #e2v
             #outputs = outputs.mean(dim=1).mean(dim=1) # uni-speech-sat
             # outputs = outputs.unsqueeze(dim=1)

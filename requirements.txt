@@ -9,3 +9,6 @@ datasets==3.6.*
 pyarrow<16
 modelscope>=1.29.1
 funasr
+scikit-learn
+scipy
+soundfile

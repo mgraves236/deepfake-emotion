@@ -275,6 +275,11 @@ def train_and_test_model(model: nn.Module, device: str, run_id: str, config: dic
 
 if __name__ == "__main__":
     args = parse_args()
+    if not torch.cuda.is_available():
+        raise RuntimeError("CUDA is required to run this experiment.")
+    device = torch.device("cuda")
+    logger.info("Using device: %s", device)
+
     logger.info("Using config file: %s", args.config_path)
 
     assert args.config_path.exists(), "Config path is not valid"
@@ -295,9 +300,6 @@ if __name__ == "__main__":
     output_dir.mkdir(parents=True, exist_ok=False)
     shutil.copy(args.config_path, output_dir / "config.yaml")
     logger.info("Created output directory and copied config - %s", output_dir)
-
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    logger.info("Using device: %s", device)
 
     emo_model_name = config["emo_model"]["name"]
     df_model_name = config["df_model"]["name"]
