@@ -16,7 +16,7 @@ df_model:
 fusion: "concat" # ["concat", "concat-add", "concat-add-alpha", "film", "gate", "coattention", "mivolo", "conditioned-residual"]
 
 dataset:
-  name: "emofake" # ["emofake", "emospooftts", "asv19", "emodatasets"]
+  name: "emospooftts" # ["emofake", "emospooftts", "asv19", "emodatasets"]
 
 # When using emofake specify trainig language and testing langauge
 language:

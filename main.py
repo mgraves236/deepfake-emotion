@@ -335,7 +335,6 @@ if __name__ == "__main__":
     logger.info("Wandb run ID: %s", run_id)
 
     # Create output directory and copy config
-    ckpt_path = resolve_path(config["checkpoint"]["path"])
     raw_path = config["checkpoint"]["path"]
     ckpt_path = os.path.expandvars(raw_path)
     output_dir = Path(ckpt_path) / run_id

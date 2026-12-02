@@ -1,7 +1,7 @@
 from sklearn.metrics import f1_score
 import torch
 import torch.distributed as dist
-from utils import compute_eer, gather_predictions
+from utils import compute_eer
 
 
 def validate_one_epoch(model, val_loader, criterion, device):
