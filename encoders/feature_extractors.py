@@ -205,12 +205,12 @@ class W2VBertAssistEncoder(nn.Module):
 
 
 class W2VBertAssistEncoder_HiddenStates(nn.Module):
-    def __init__(self, freeze_feature_extractor: bool = True,  checkpoint_path: str = '', device: str = "cuda"):
+    def __init__(self, freeze_feature_extractor: bool = True,  checkpoint_path: str = '', device: str = "cuda", n: int = 4):
         super().__init__()
         self.device = device
         self.freeze_feature_extractor = freeze_feature_extractor
-
-        self.model = W2V2Bert_AASIST_HiddenStates(freeze_encoder = self.freeze_feature_extractor, device=device)
+        self.n = n
+        self.model = W2V2Bert_AASIST_HiddenStates(freeze_encoder = self.freeze_feature_extractor, device=device, n = self.n)
         checkpoint = torch.load(checkpoint_path, weights_only=True)
         self.model.load_state_dict(checkpoint["model_state_dict"])
 

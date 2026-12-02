@@ -15,7 +15,10 @@ class ASV5Dataset(Dataset):
         config: dict,
         aug: bool = False,
     ):
-        self.root = root
+        raw_path = root
+        root_path = os.path.expandvars(raw_path)
+        self.root = root_path
+        print(root_path)
         self.entries = []
         self.aug = aug
         self.config = config

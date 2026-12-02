@@ -320,7 +320,7 @@ class RawNet(nn.Module):
 
         emb = torch.stack(list(emb), dim=0)
 
-        return emb, out
+        return out
 
 
         #output = F.softmax(x, dim=1)

@@ -19,7 +19,11 @@ class EmoFakeDataset(Dataset):
         aug: bool = False,
         test: str = ""
     ):
-        self.root = root
+
+        raw_path = root
+        root_path = os.path.expandvars(raw_path)
+        self.root = root_path
+        print(root_path)
         self.speaker_gender_map = speaker_gender_map or {}
         self.source_map = source_map or {}
         self.entries = []
@@ -49,37 +53,9 @@ class EmoFakeDataset(Dataset):
             self.test_lang = ["Chinese"]
 
 
-
-        # for language in ["English", "Chinese"]:
-        #     lang_dir = os.path.join(root, language)
-        #
-        #     for split in ["train", "dev", "test"]:
-        #         if subset and split != subset:
-        #             continue
-        #
-        #         split_dir = os.path.join(lang_dir, split)
-        #         list_path = os.path.join(split_dir, "label.txt")
-        #         wav_dir = os.path.join(split_dir, "wav")
-        #
-        #         if not os.path.exists(list_path):
-        #             continue
-        #
-        #         with open(list_path, "r") as f:
-        #             for line in f:
-        #                 filename, label = line.strip().split()
-        #                 self.entries.append(
-        #                     {
-        #                         "filename": filename,
-        #                         "label": label,
-        #                         "wav_dir": wav_dir,
-        #                         "language": language,
-        #                         "subset": split,
-        #                     }
-        #                 )
-
         # Training
         for lang in self.train_lang:
-            lang_dir = os.path.join(root, lang)
+            lang_dir = os.path.join(self.root, lang)
             for split in ["train", "dev"]:
                 if subset and split != subset:
                     continue
@@ -105,7 +81,7 @@ class EmoFakeDataset(Dataset):
 
         # Testing
         for lang in self.test_lang:
-            lang_dir = os.path.join(root, lang)
+            lang_dir = os.path.join(self.root, lang)
             for split in ["test"]:
                 if subset and split != subset:
                     continue
@@ -148,7 +124,7 @@ class EmoFakeDataset(Dataset):
         target_emotion = "-"
         if label == "bonafide":
             source_emotion = parts[1]
-            target_emotion = "-"
+            target_emotion = parts[1]
             speaker_id = parts[0]
             source = "-"
             utterance_id = parts[2]
@@ -192,7 +168,7 @@ class EmoFakeDataset(Dataset):
             "speaker_id": speaker_id,
             "gender": gender,
             "source_emotion":source_emotion.lower(),
-            "target_emotion": target_emotion,
+            "target_emotion": target_emotion.lower(),
             "utterance_id": utterance_id,
             "label": self.label_mapping[label],
             "source": source,

@@ -15,16 +15,18 @@ from timm.layers.helpers import make_divisible
 from timm.layers.mlp import Mlp
 from timm.layers.trace_utils import _assert
 from timm.layers.weight_init import trunc_normal_
+import torch.distributed as dist
 
 
-def get_last_k_checkpoints(config, run_id, last_epoch, k):
+def get_last_k_checkpoints(path, config, run_id, last_epoch, k):
     step = config["training"]["save_interval"]
     ckpts = []
     for e in range(last_epoch, last_epoch - k * step, -step):
-        path = os.path.join(config["checkpoint"]["path"], run_id, f"model_epoch_{e}.pth")
-        print(path)
-        if os.path.exists(path):
-            ckpts.append(path)
+        _path = path
+        _path = os.path.join(_path, run_id, f"model_epoch_{e}.pth")
+        print(_path)
+        if os.path.exists(_path):
+            ckpts.append(_path)
     return ckpts
 
 
@@ -60,7 +62,14 @@ class suppress_output:
 
 
 def compute_eer(labels, scores):
-
+    labels = np.asarray(labels)
+    scores = np.asarray(scores)
+    print("Unique labels:", np.unique(labels))
+    if len(np.unique(labels)) < 2:
+        return np.nan, np.nan
+    print("Labels shape:", labels.shape)
+    print("Scores shape:", scores.shape)
+    print("Any NaN scores:", np.isnan(scores).any())
     fpr, tpr, thresholds = roc_curve(labels, scores, pos_label=1)
     fnr = 1 - tpr
 
@@ -240,3 +249,85 @@ class CrossBottleneckAttn1D(nn.Module):
 
         out = self.pool(x_pf)
         return out.squeeze(2)
+
+
+
+def gather_predictions(preds, labels, scores, device):
+    """
+    Gather predictions/labels/scores from all GPUs.
+    """
+    preds = torch.tensor(preds, device=device, dtype=torch.long)
+    labels = torch.tensor(labels, device=device, dtype=torch.long)
+    scores = torch.tensor(scores, device=device, dtype=torch.float32)
+
+    # Each rank can have a different number of samples.
+    local_size = torch.tensor(
+        [len(preds)],
+        device=device,
+        dtype=torch.long
+    )
+
+    sizes = [
+        torch.zeros_like(local_size)
+        for _ in range(dist.get_world_size())
+    ]
+
+    dist.all_gather(sizes, local_size)
+
+    sizes = [int(x.item()) for x in sizes]
+    max_size = max(sizes)
+
+    def pad_tensor(x, max_size):
+        if len(x) == max_size:
+            return x
+
+        padding = torch.zeros(
+            max_size - len(x),
+            device=device,
+            dtype=x.dtype
+        )
+
+        return torch.cat([x, padding])
+
+    preds = pad_tensor(preds, max_size)
+    labels = pad_tensor(labels, max_size)
+    scores = pad_tensor(scores, max_size)
+
+    gathered_preds = [
+        torch.zeros_like(preds)
+        for _ in range(dist.get_world_size())
+    ]
+
+    gathered_labels = [
+        torch.zeros_like(labels)
+        for _ in range(dist.get_world_size())
+    ]
+
+    gathered_scores = [
+        torch.zeros_like(scores)
+        for _ in range(dist.get_world_size())
+    ]
+
+    dist.all_gather(gathered_preds, preds)
+    dist.all_gather(gathered_labels, labels)
+    dist.all_gather(gathered_scores, scores)
+
+    all_preds = []
+    all_labels = []
+    all_scores = []
+
+    for i, size in enumerate(sizes):
+        all_preds.extend(gathered_preds[i][:size].cpu().numpy())
+        all_labels.extend(gathered_labels[i][:size].cpu().numpy())
+        all_scores.extend(gathered_scores[i][:size].cpu().numpy())
+
+    return all_preds, all_labels, all_scores
+
+
+def reduce_sum(value, device):
+    """
+    Sum a scalar across all GPUs.
+    """
+    tensor = torch.tensor(value, dtype=torch.float64, device=device)
+    dist.all_reduce(tensor, op=dist.ReduceOp.SUM)
+    return tensor.item()

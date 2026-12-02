@@ -10,45 +10,44 @@ from dataloaders.data_augmentation import apply_augmentation
 
 class EmoSpoofTTSDataset(Dataset):
     def __init__(
-        self,
-        root: str,
-        esd_root: str,
-        config: dict,
-        train_speakers: list,
-        dev_speakers: list,
-        test_speakers: list,
-        model_split: dict | None = None,
-        speaker_gender_map: dict | None = None,
-        subset: str | None = None,
-        aug: bool = False,
-
+            self,
+            root: str,
+            esd_root: str,
+            config: dict,
+            model_split: dict | None = None,
+            speaker_gender_map: dict | None = None,
+            subset: str | None = None,
+            aug: bool = False,
     ):
         self.config = config
-        self.root = root
-        self.esd_root = esd_root
+        raw_path = root
+        root_path = os.path.expandvars(raw_path)
+        self.root = root_path
+        print(root_path)
+        raw_path = esd_root
+        esd_path = os.path.expandvars(raw_path)
+        print(esd_path)
+        self.esd_root = esd_path
         self.speaker_gender_map = speaker_gender_map or {}
         self.model_split = model_split
         self.entries = []
         self.aug = aug
-        self.metadata_map = self.__load_wav_list__(os.path.join(root, "wav_list", "wav_list"))
-        # self.train_speakers = train_speakers
-        # self.dev_speakers = dev_speakers
-        # self.test_speakers = test_speakers
+        self.metadata_map = self.__load_wav_list__(os.path.join(self.root, "wav_list", "wav_list"))
         # Split speakers for train, dev, test
         speakers = sorted(
             [
                 d
-                for d in os.listdir(os.path.join(root, "CosyVoice", "CosyVoice"))
-                if os.path.isdir(os.path.join(root, "CosyVoice", "CosyVoice", d))
+                for d in os.listdir(os.path.join(self.root, "CosyVoice", "CosyVoice"))
+                if os.path.isdir(os.path.join(self.root, "CosyVoice", "CosyVoice", d))
             ]
         )
         rng = random.Random(config["training"]["rd_seed"])
         rng.shuffle(speakers)
         n_train = 4
         n_dev = 2
-        self.train_speakers = speakers[:n_train]
-        self.dev_speakers = speakers[n_train : n_train + n_dev]
-        self.test_speakers = speakers[n_train + n_dev :]
+        train_speakers = speakers[:n_train]
+        dev_speakers = speakers[n_train: n_train + n_dev]
+        test_speakers = speakers[n_train + n_dev:]
 
         self.target_sr = self.config["audio"]["target_sr"]
         self.target_len_s = self.config["audio"]["target_len_s"]
@@ -56,13 +55,12 @@ class EmoSpoofTTSDataset(Dataset):
         self.rawboost_algo = self.config["training"]["rawboost_algo"]
         self.label_mapping = self.config["dataset_mapping"]["label_mapping"]
 
-        subset_to_speakers = {"train": self.train_speakers, "dev": self.dev_speakers, "test": self.test_speakers}
-
-        print("train ", self.train_speakers, " dev ",self.dev_speakers, " test ", self.test_speakers)
+        subset_to_speakers = {"train": train_speakers, "dev": dev_speakers, "test": test_speakers}
+        print("train ", train_speakers, " dev ", dev_speakers, " test ", test_speakers)
 
         for split_name, spk_list in subset_to_speakers.items():
             model_dir = model_split[split_name]
-            model_path = os.path.join(root, model_dir, model_dir)
+            model_path = os.path.join(self.root, model_dir, model_dir)
 
             for spk in spk_list:
                 spk_dir = os.path.join(model_path, spk)
@@ -97,14 +95,14 @@ class EmoSpoofTTSDataset(Dataset):
                         }
 
                         entry_esd = {
-                            "path": os.path.join(esd_root, spk, emo, esd_filename),
+                            "path": os.path.join(self.esd_root, spk, emo, esd_filename),
                             "speaker_id": spk,
                             "gender": self.speaker_gender_map.get(spk, "-"),
                             "language": "english",
                             "subset": split_name,
                             "label": "bonafide",
                             "source_emotion": meta["source_emotion"].lower(),
-                            "target_emotion": "-",
+                            "target_emotion":  meta["source_emotion"].lower(),
                             "source": "-",
                             "utterance_id": esd_uttr_id,
                         }
@@ -152,7 +150,6 @@ class EmoSpoofTTSDataset(Dataset):
 
         if self.aug and random.random() < self.aug_prob:
             waveform = apply_augmentation(waveform=waveform, sr=self.target_sr, algorithm=self.rawboost_algo)
-
 
         if not isinstance(waveform, torch.Tensor):
             waveform = torch.from_numpy(waveform).float()

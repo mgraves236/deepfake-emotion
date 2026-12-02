@@ -69,10 +69,11 @@ class W2V2Bert_AASIST(nn.Module):
 
 
 class W2V2Bert_AASIST_HiddenStates(nn.Module):
-    def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
+    def __init__(self, freeze_encoder: bool = False, device: str = "cuda",  n: int = 4):
         super().__init__()
         self.device = device
-        self.wav2vec2 = Wav2Vec2BERT_HiddenStates(freeze_encoder=freeze_encoder, device=device)
+        self.n = n
+        self.wav2vec2 = Wav2Vec2BERT_HiddenStates(freeze_encoder=freeze_encoder, device=device,  n = self.n)
         self.aasist = AASIST(ssl_out_dim=self.wav2vec2.output_dim, device=device)
 
     def forward(self, x) -> torch.Tensor:
@@ -83,7 +84,7 @@ class W2V2Bert_AASIST_HiddenStates(nn.Module):
 
 
 class Wav2Vec2BERT_HiddenStates(nn.Module):
-    def __init__(self, freeze_encoder: bool = False, device: str = "cuda"):
+    def __init__(self, freeze_encoder: bool = False, device: str = "cuda", n: int = 4):
         super().__init__()
         self.model = Wav2Vec2BertModel.from_pretrained(
             "facebook/w2v-bert-2.0",
@@ -94,6 +95,7 @@ class Wav2Vec2BERT_HiddenStates(nn.Module):
         )
         self.freeze_encoder = freeze_encoder
         self.device = device
+        self.n = n
 
         if self.freeze_encoder:
             logging.info("Freezing encoder parameters")
@@ -108,9 +110,10 @@ class Wav2Vec2BERT_HiddenStates(nn.Module):
         # self.model.to(device)
         outputs = self.model(**x_pp)
         hidden_states = outputs.hidden_states
+        n_hidden_state = hidden_states[self.n]
 
-        hs = torch.stack(hidden_states, dim=0)
-        return hs
+        # hs = torch.stack(hidden_states, dim=0)
+        return n_hidden_state
 
     @property
     def output_dim(self) -> int:

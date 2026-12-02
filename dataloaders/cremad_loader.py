@@ -1,0 +1,146 @@
+import os
+import random
+
+import torch
+import torchaudio
+from torch.utils.data import Dataset
+
+from dataloaders.data_augmentation import apply_augmentation
+
+emotion_map = {
+    "ANG": "angry",
+    "DIS": "disgust",
+    "FEA": "fear",
+    "HAP": "happy",
+    "NEU": "neutral",
+    "SAD": "sad"
+}
+
+class CremaDDataset(Dataset):
+    def __init__(
+            self,
+            root: str,
+            config: dict,
+            subset: str | None = None,
+            aug: bool = False,
+    ):
+        self.config = config
+        raw_path = root
+        root_path = os.path.expandvars(raw_path)
+        self.root = root_path
+        self.entries = []
+        self.aug = aug
+        # Split speakers for train, dev, test
+        speakers = sorted(
+            [
+                d
+                for d in os.listdir(os.path.join(self.root))
+                if os.path.isdir(os.path.join(self.root, d))
+            ]
+        )
+        rng = random.Random(config["training"]["rd_seed"])
+        rng.shuffle(speakers)
+        n_train = 0
+        n_dev = 0
+        train_speakers = speakers[:n_train]
+        dev_speakers = speakers[n_train: n_train + n_dev]
+        test_speakers = speakers[n_train + n_dev:]
+
+        self.target_sr = self.config["audio"]["target_sr"]
+        self.target_len_s = self.config["audio"]["target_len_s"]
+        self.aug_prob = self.config["training"]["aug_prob"]
+        self.rawboost_algo = self.config["training"]["rawboost_algo"]
+        self.label_mapping = self.config["dataset_mapping"]["label_mapping"]
+
+        subset_to_speakers = {"train": train_speakers, "dev": dev_speakers, "test": test_speakers}
+        print("train ", train_speakers, " dev ", dev_speakers, " test ", test_speakers)
+
+        for split_name, spk_list in subset_to_speakers.items():
+
+            for spk in spk_list:
+                spk_dir = os.path.join(self.root, spk)
+                if not os.path.isdir(spk_dir):
+                    continue
+
+                for filename in os.listdir(spk_dir):
+                    if not filename.endswith(".wav"):
+                        continue
+
+                    filename_split = filename.split("_")
+                    emo = filename_split[2]
+
+                    entry = {
+                        "path": os.path.join(spk_dir, filename),
+                        "speaker_id": spk,
+                        "language": "english",
+                        "subset": split_name,
+                        "label": "bonafide",
+                        "target_emotion": emotion_map[emo].lower(),
+                        "source_emotion": "-"
+                    }
+
+                    if subset is None or split_name == subset:
+                        self.entries.append(entry)
+
+    def __len__(self):
+        return len(self.entries)
+
+    def __load_wav_list__(self, wav_list_dir):
+        metadata = {}
+        if not os.path.isdir(wav_list_dir):
+            return metadata
+
+        for txt in os.listdir(wav_list_dir):
+            if not txt.endswith(".txt"):
+                continue
+            with open(os.path.join(wav_list_dir, txt), "r", encoding="utf-8") as f:
+                for line in f:
+                    parts = line.strip().split("\t")
+                    if len(parts) < 3:
+                        continue
+                    utt_id, transcript, src_emo = parts[0], parts[1], parts[2]
+                    metadata[utt_id] = {"transcript": transcript, "source_emotion": src_emo}
+        return metadata
+
+    def __getitem__(self, idx):
+        entry = self.entries[idx]
+        audio_path = entry["path"]
+
+        waveform, sr = torchaudio.load(audio_path)
+        # Sample to desired target rate
+        if sr != self.target_sr:
+            waveform = torchaudio.transforms.Resample(orig_freq=sr, new_freq=self.target_sr)(waveform)
+        # Convert to mono
+        if waveform.shape[0] > 1:
+            waveform = waveform.mean(dim=0)
+        # Cut/pad to desired length
+        target_len = self.target_len_s * self.target_sr
+        if waveform.size(1) < target_len:
+            waveform = torch.nn.functional.pad(waveform, (0, target_len - waveform.size(1)))
+        else:
+            waveform = waveform[:, :target_len]
+
+        if self.aug and random.random() < self.aug_prob:
+            waveform = apply_augmentation(waveform=waveform, sr=self.target_sr, algorithm=self.rawboost_algo)
+
+        if not isinstance(waveform, torch.Tensor):
+            waveform = torch.from_numpy(waveform).float()
+
+        if not isinstance(waveform, torch.Tensor):
+            raise TypeError(f"Got {type(waveform)} from {audio_path}")
+
+        sample = {
+            "waveform": waveform,
+            "path": audio_path,
+            "speaker_id": entry["speaker_id"],
+            "source_emotion": entry["source_emotion"],
+            "target_emotion": entry["target_emotion"],
+            "label": self.label_mapping[entry["label"]],
+            "language": entry["language"],
+            "subset": entry["subset"],
+            "gender": "-",
+            "utterance_id": "-",
+            "source": "-",
+        }
+
+        return sample

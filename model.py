@@ -4,7 +4,8 @@ import torch
 from encoders.feature_extractors import (EmoWav2VecEncoder, Emotion2VecEncoder,
                                          MFCCDoubleDelta, UnispeevchSATEncoder,
                                          Wav2Vec2_XLSR, Wav2Vec2Encoder,
-                                         WavLMEncoder, RawNet2Encoder, W2VBertAssistEncoder)
+                                         WavLMEncoder, RawNet2Encoder, W2VBertAssistEncoder,
+                                         W2VBertAssistEncoder_HiddenStates)
 
 from utils import CrossBottleneckAttn1D
 
@@ -238,6 +239,11 @@ class EmoDeepfakeDetector(nn.Module):
             case "wav2vec-bert-assist":
                 self.df_size = 160
                 self.df_model = W2VBertAssistEncoder(checkpoint_path=checkpoint_path, device=device)
+                # for p in self.df_model.parameters():
+                #     p.requires_grad_(True)
+            case "wav2vec-bert-assist-n":
+                self.df_size = 1024
+                self.df_model = W2VBertAssistEncoder_HiddenStates(checkpoint_path=checkpoint_path, device=device, n = 4)
             case _:
                 raise ValueError(f"Invalid deepfake detection model name: {df_model_name}")
 
@@ -257,15 +263,15 @@ class EmoDeepfakeDetector(nn.Module):
             "coattention": CoAttentionFusion(self.emo_size, self.df_size, dropout_v),
             "film": FilmFusion(self.emo_size, self.df_size),
             "mivolo": MivoloFusion(self.emo_size, self.df_size),
-            "gan": ConditionedResidualFusion( self.emo_size, self.df_size, dropout_v),
+            "conditioned-residual": ConditionedResidualFusion( self.emo_size, self.df_size, dropout_v),
         })
         self.fusion_module = self.fusion[fusion]
 
     def forward(self, wav):
 
-        emo_emb = self.emo_model(wav).to(self.device)
-        df_emb = self.df_model(wav).to(self.device)
-
+        with torch.no_grad():
+            emo_emb = self.emo_model(wav).to(self.device)
+            df_emb = self.df_model(wav).to(self.device)
         if emo_emb.dim() == 3:
             emo_emb = emo_emb.mean(dim=1)
         if df_emb.dim() == 3:
@@ -277,7 +283,8 @@ class EmoDeepfakeDetector(nn.Module):
 
         emb = self.fusion_module(emo_emb, df_emb)
         x = self.head(emb)
-        return x
+        return x, emb
+
 
 
 

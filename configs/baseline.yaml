@@ -1,17 +1,22 @@
-emofake_dir: "/lustre/pd03/hpc-maggol5711-1756566341/datasets/emofake"
-emospooftts_dir: "/lustre/pd03/hpc-maggol5711-1756566341/datasets/EmoSpoofTTS"
-esd_dir: "/lustre/pd03/hpc-maggol5711-1756566341/datasets/esd/Emotion Speech Dataset"
+emofake_dir: "${TMPDIR}/datasets/emofake"
+emospooftts_dir: "${TMPDIR}/datasets/EmoSpoofTTS"
+esd_dir: "${TMPDIR}/datasets/esd/Emotion Speech Dataset"
+cremad_dir: "${TMPDIR}/datasets/CREMAD/Crema-D"
+asv19_dir:  "${TMPDIR}/datasets/asv19"
+asv5_dir:  "${TMPDIR}/datasets/asv5"
+itw_dir:  "${TMPDIR}/datasets/itw"
+affectdf_dir:  "${TMPDIR}/datasets/AffectDF"
 
 emo_model:
-  name: "wav2vec" # ["emotion2vec", "wav2vec"]
+  name: "emotion2vec" # ["emotion2vec", "wav2vec"]
 
 df_model:
-  name: "unispeech-sat" # ["wav2vec", "wavlm", "lfcc", "unispeech-sat", "rawnet2", "rawnet2-rawboost", "wav2vec-bert-assist", "wav2vec-bert-hs"]
+  name: "wav2vec-bert-assist" # ["wav2vec", "wavlm", "lfcc", "unispeech-sat", "rawnet2", "rawnet2-rawboost", "wav2vec-bert-assist", "wav2vec-bert-n"]
 
-fusion: "mivolo" # ["crossattention", "concat", "concat-add", "film", "gate", "coattention", "mivolo"]
+fusion: "concat" # ["concat", "concat-add", "concat-add-alpha", "film", "gate", "coattention", "mivolo", "conditioned-residual"]
 
 dataset:
-  name: "emofake" # ["emofake", "emospooftts", "asv19", "emodatasets"]
+  name: "affectdf" # ["emofake", "emospooftts", "asv19", "emodatasets", "emospoof_cremad", "affectdf"]
 
 # When using emofake specify trainig language and testing langauge
 language:
@@ -26,16 +31,16 @@ training:
   batch_size: 64
   num_epochs: 50
   learning_rate: 1e-5
-  save_interval: 1
+  save_interval: 10
   dropout_v: 0.3
   aug_prob: 0.2
   rawboost_algo: "rawboost_4"
   num_workers: 4
-  seeds: [93829758, 93847482, 69620752, 85127261, 51385573]
+  seeds: [93829758, 93847482, 69620752, 85127261, 51385573, 52462589, 92345678, 2345678, 2137, 182]
   rd_seed: 93829758
 
 checkpoint:
-  path: "/lustre/pd03/hpc-maggol5711-1756566341/deepfake-emotion/checkpoints"
+  path: "${TMPDIR}"
 
 pretrained_checkpoints:
   rawnet2: "/lustre/pd03/hpc-maggol5711-1756566341/encoders/checkpoints/rawnet2/checkpoint_best__epoch_4__val_loss_0.0421.pt"
@@ -47,6 +52,7 @@ dataset_mapping:
     spoof: 1
     bonafide: 0
     bona-fide: 0
+    real: 0
 
   esd_gendermap:
     "0006": "m"

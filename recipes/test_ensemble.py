@@ -2,6 +2,7 @@ from sklearn.metrics import f1_score
 import torch
 import numpy as np
 from utils import compute_eer
+import os
 
 @torch.no_grad()
 def test_ensemble(model, checkpoints, test_loader, criterion, device):
@@ -52,7 +53,9 @@ def test_ensemble_ema(model, checkpoints, test_loader, device, alpha=0.95):
     """
     checkpoints: list ordered from oldest -> newest
     """
+    print(checkpoints)
     checkpoints = checkpoints[::-1]
+    print(checkpoints)
     all_labels = []
     for item in test_loader:
         all_labels.extend(item["label"].numpy())
@@ -65,6 +68,8 @@ def test_ensemble_ema(model, checkpoints, test_loader, device, alpha=0.95):
     weighted_probs = None
 
     for w, ckpt_path in zip(weights, checkpoints):
+        raw_path = ckpt_path
+        ckpt_path = os.path.expandvars(raw_path)
         checkpoint = torch.load(ckpt_path, map_location=device)
         model.load_state_dict(checkpoint["model_state_dict"])
         model.eval()
@@ -94,7 +99,7 @@ def test_ensemble_ema(model, checkpoints, test_loader, device, alpha=0.95):
 def test_ensemble_ema_emofake(model, checkpoints, test_loader, test_loader_eng, test_loader_chin, device, alpha=0.95):
     both = test_ensemble_ema(model, checkpoints, test_loader, device, alpha)
     eng =  test_ensemble_ema(model, checkpoints, test_loader_eng, device, alpha)
-    chin =  test_ensemble_ema(model, checkpoints, test_loader_chin, device, alpha)
+    chin = test_ensemble_ema(model, checkpoints, test_loader_chin, device, alpha)
 
     return {"both": {
                 "acc": both["acc"],

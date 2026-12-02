@@ -4,8 +4,10 @@ import random
 from dataloaders.asv5_loader import ASV5Dataset
 from dataloaders.emofake_loader import EmoFakeDataset
 from dataloaders.emospooftts_loader import EmoSpoofTTSDataset
+from dataloaders.cremad_loader import CremaDDataset
 from dataloaders.asv19_dataloader import ASVSpoof2019DatasetOriginal
 from dataloaders.inthewild_loader import InTheWildDataset
+from dataloaders.affectdf_loader import AffectDFDataset
 
 
 def get_dataset(config: dict):
@@ -68,30 +70,10 @@ def get_dataset(config: dict):
             emospooftts_split = config["dataset_mapping"]["emospooftts_split"]
             esd_gendermap = config["dataset_mapping"]["esd_gendermap"]
 
-            # Split speakers for train, dev, test
-            speakers = sorted(
-                [
-                    d
-                    for d in os.listdir(os.path.join(emospooftts_dir, "CosyVoice", "CosyVoice"))
-                    if os.path.isdir(os.path.join(emospooftts_dir, "CosyVoice", "CosyVoice", d))
-                ]
-            )
-            rng = random.Random(config["training"]["rd_seed"])
-            rng.shuffle(speakers)
-            n_train = 4
-            n_dev = 2
-            train_speakers = speakers[:n_train]
-            dev_speakers = speakers[n_train: n_train + n_dev]
-            test_speakers = speakers[n_train + n_dev:]
-
-
             train_dataset = EmoSpoofTTSDataset(
                 root=emospooftts_dir,
                 esd_root=esd_dir,
                 config=config,
-                train_speakers=train_speakers,
-                dev_speakers=dev_speakers,
-                test_speakers=test_speakers,
                 model_split=emospooftts_split,
                 speaker_gender_map=esd_gendermap,
                 subset="train",
@@ -101,9 +83,6 @@ def get_dataset(config: dict):
                 root=emospooftts_dir,
                 esd_root=esd_dir,
                 config=config,
-                train_speakers=train_speakers,
-                dev_speakers=dev_speakers,
-                test_speakers=test_speakers,
                 model_split=emospooftts_split,
                 speaker_gender_map=esd_gendermap,
                 subset="dev",
@@ -113,9 +92,6 @@ def get_dataset(config: dict):
                 root=emospooftts_dir,
                 esd_root=esd_dir,
                 config=config,
-                train_speakers=train_speakers,
-                dev_speakers=dev_speakers,
-                test_speakers=test_speakers,
                 model_split=emospooftts_split,
                 speaker_gender_map=esd_gendermap,
                 subset="test",
@@ -187,8 +163,31 @@ def get_dataset(config: dict):
             dev_dataset = ConcatDataset([dev_dataset_es, dev_dataset_ef])
             test_dataset = ConcatDataset([test_dataset_es, test_dataset_ef])
 
+        case "affectdf":
+            affectdf_dir = config["affectdf_dir"]
+
+            train_dataset = AffectDFDataset(
+                root=affectdf_dir,
+                config=config,
+                subset="train",
+                aug=True,
+            )
+
+            dev_dataset = AffectDFDataset(
+                root=affectdf_dir,
+                config=config,
+                subset="dev",
+                aug=True,
+            )
+            test_dataset = AffectDFDataset(
+                root=affectdf_dir,
+                config=config,
+                subset="test",
+                aug=True,
+            )
+
         case "asv19":
-            asv_dir = "/lustre/pd03/hpc-maggol5711-1756566341/datasets/ASVSpoof2019/LA/LA"
+            asv_dir = config["asv19_dir"]
             train_dataset = ASVSpoof2019DatasetOriginal(
                 path=asv_dir,
                 subset="train",
@@ -203,7 +202,7 @@ def get_dataset(config: dict):
             )
 
         case "inthewild":
-            itw_dir = "/lustre/pd03/hpc-maggol5711-1756566341/datasets/InTheWild"
+            itw_dir = config["itw_dir"]
             train_dataset = InTheWildDataset(
                 root=itw_dir,
                 config=config,
@@ -221,7 +220,7 @@ def get_dataset(config: dict):
             )
 
         case "asv5":
-            asv5_dir = "/lustre/pd03/hpc-maggol5711-1756566341/datasets/ASV5"
+            asv5_dir = config["as5_dir"]
             train_dataset = ASV5Dataset(
                 root=asv5_dir,
                 config=config,
@@ -237,6 +236,63 @@ def get_dataset(config: dict):
                 config=config,
                 aug=False,
             )
+
+        case "emospoof_cremad":
+            esd_dir = config["esd_dir"]
+            emospooftts_dir = config["emospooftts_dir"]
+            emospooftts_split = config["dataset_mapping"]["emospooftts_split"]
+            esd_gendermap = config["dataset_mapping"]["esd_gendermap"]
+            cremad_dir = config["cremad_dir"]
+
+            train_dataset_es = EmoSpoofTTSDataset(
+                root=emospooftts_dir,
+                esd_root=esd_dir,
+                config=config,
+                model_split=emospooftts_split,
+                speaker_gender_map=esd_gendermap,
+                subset="train",
+                aug=True,
+            )
+            dev_dataset_es = EmoSpoofTTSDataset(
+                root=emospooftts_dir,
+                esd_root=esd_dir,
+                config=config,
+                model_split=emospooftts_split,
+                speaker_gender_map=esd_gendermap,
+                subset="dev",
+                aug=False,
+            )
+            test_dataset_es = EmoSpoofTTSDataset(
+                root=emospooftts_dir,
+                esd_root=esd_dir,
+                config=config,
+                model_split=emospooftts_split,
+                speaker_gender_map=esd_gendermap,
+                subset="test",
+                aug=False,
+            )
+            train_dataset_cd= CremaDDataset(
+                root=cremad_dir,
+                config=config,
+                subset="train",
+                aug=True,
+            )
+            dev_dataset_cd = CremaDDataset(
+                root=cremad_dir,
+                config=config,
+                subset="dev",
+                aug=False,
+            )
+            test_dataset_cd = CremaDDataset(
+                root=cremad_dir,
+                config=config,
+                subset="test",
+                aug=False,
+            )
+
+            train_dataset = ConcatDataset([train_dataset_es, train_dataset_cd])
+            dev_dataset = ConcatDataset([dev_dataset_es, dev_dataset_cd])
+            test_dataset = ConcatDataset([test_dataset_es, test_dataset_cd])
 
         case _:
             raise ValueError(f"Invalid dataset name: {dataset_name}")

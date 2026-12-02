@@ -8,7 +8,7 @@ import torch
 import torch.nn as nn
 import torch.optim as optim
 import yaml
-from neptune_config import run
+from wandb_config import run
 from sklearn.metrics import f1_score
 from torch.utils.data import DataLoader
 
