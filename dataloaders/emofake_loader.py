@@ -36,7 +36,6 @@ class EmoFakeDataset(Dataset):
         self.rawboost_algo = config["training"]["rawboost_algo"]
         self.label_mapping = config["dataset_mapping"]["label_mapping"]
         self.train_lang = config["language"]["train"]
-        # self.test_lang = config["language"]["test"]
         self.test_lang = test
         if self.train_lang == "both":
             self.train_lang = ["English", "Chinese"]
@@ -51,6 +50,7 @@ class EmoFakeDataset(Dataset):
             self.test_lang = ["English"]
         elif self.test_lang == "Chinese":
             self.test_lang = ["Chinese"]
+
 
 
         # Training

@@ -20,19 +20,15 @@ from wandb.apis import public
 import dataloaders
 from model import EmoDeepfakeDetector
 from recipes.test import test, test_emofake
-from recipes.test_ensemble import test_ensemble, test_ensemble_ema, test_ensemble_ema_emofake
+from recipes.test_ensemble import test_ensemble_ema, test_ensemble_ema_emofake
 from recipes.validate import validate_one_epoch
 from utils import compute_eer, get_logger, seed_everything, get_last_k_checkpoints
-from datetime import datetime
-import torch.multiprocessing as mp
-import torch.distributed as dist
+
 
 import os
 os.environ["MODELSCOPE_ENDPOINT"] = "https://www.modelscope.ai"
 os.environ["MODELSCOPE_PREFER_AI_SITE"] = "true"
 
-def resolve_path(path: str) -> str:
-    return os.path.expandvars(path)
 
 logger = get_logger()
 
@@ -85,21 +81,21 @@ def train_and_test_model(seed: int, model: nn.Module, device: str, run, config: 
     if config["dataset"]["name"] == "emofake":
         test_loader_eng = DataLoader(
             test_dataset_eng,
-            batch_size=264,
+            batch_size=onfig["training"]["batch_size"],
             shuffle=False,
             num_workers=config["training"]["num_workers"],
             pin_memory=True
         )
         test_loader_chin = DataLoader(
             test_dataset_chin,
-            batch_size=264,
+            batch_size=config["training"]["batch_size"],
             shuffle=False,
             num_workers=config["training"]["num_workers"],
             pin_memory=True
         )
         test_loader = DataLoader(
             test_dataset,
-            batch_size=264,
+            batch_size=config["training"]["batch_size"],
             shuffle=False,
             num_workers=config["training"]["num_workers"],
             pin_memory=True
@@ -122,7 +118,6 @@ def train_and_test_model(seed: int, model: nn.Module, device: str, run, config: 
 
     # Training Loop
     for epoch in range(1,num_epochs+1):
-        # model.df_model.train()
         model.fusion_module.train()
         model.head.train()
         num_df = sum(p.numel() for p in model.df_model.parameters() if p.requires_grad)
@@ -151,6 +146,7 @@ def train_and_test_model(seed: int, model: nn.Module, device: str, run, config: 
             all_labels.extend(labels.cpu().numpy())
             all_scores.extend(outputs.cpu().detach().numpy())
 
+        logger.info("Learning rate: %s", scheduler.get_last_lr())
         epoch_acc = correct / total
         epoch_f1 = f1_score(all_labels, all_preds)
         epoch_eer = compute_eer(all_labels, all_scores)
@@ -272,11 +268,8 @@ def train_and_test_model(seed: int, model: nn.Module, device: str, run, config: 
     model.eval()
 
     if config["dataset"]["name"] == "emofake":
-        start_time = datetime.now()
         test_res_best = test_emofake(model=model, test_loader=test_loader, test_loader_eng=test_loader_eng,
                                      test_loader_chin=test_loader_chin, criterion=criterion, device=device)
-        print("samples: ", len(test_loader))
-        end_time = datetime.now()
         logger.info(test_res_best)
 
     else:
@@ -313,6 +306,11 @@ def train_and_test_model(seed: int, model: nn.Module, device: str, run, config: 
 
 if __name__ == "__main__":
     args = parse_args()
+    if not torch.cuda.is_available():
+        raise RuntimeError("CUDA is required to run this experiment.")
+    device = torch.device("cuda")
+    logger.info("Using device: %s", device)
+
     logger.info("Using config file: %s", args.config_path)
 
     assert args.config_path.exists(), "Config path is not valid"
@@ -322,6 +320,7 @@ if __name__ == "__main__":
 
     seed = config["training"]["rd_seed"]
     logger.info("Seeding everything with seed: %d", seed)
+    seed_everything(seed)
 
     # Log Wandb run ID
     wandb.login(key=wandb_key)
@@ -340,12 +339,9 @@ if __name__ == "__main__":
     raw_path = config["checkpoint"]["path"]
     ckpt_path = os.path.expandvars(raw_path)
     output_dir = Path(ckpt_path) / run_id
-    output_dir.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=False)
     shutil.copy(args.config_path, output_dir / "config.yaml")
     logger.info("Created output directory and copied config - %s", output_dir)
-
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    logger.info("Using device: %s", device)
 
     emo_model_name = config["emo_model"]["name"]
     df_model_name = config["df_model"]["name"]

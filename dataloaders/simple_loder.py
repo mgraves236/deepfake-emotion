@@ -181,21 +181,7 @@ class SimpleAudioFakeDataset(Dataset):
                 label = 1 if label == "bonafide" else 0
                 return_data.append(label)
 
-            # if self.return_meta:
-            #     return_data.append(
-            #         (
-            #             attack_type,
-            #             path,
-            #             self.subset,
-            #             real_sec_length,
-            #         )
-            #     )
-            # return return_data
-
         data, sr = torchaudio.load(path)
-
-        # if self.transform:
-        #     data = self.transform(data)
 
         # Sample to desired target rate
         if sr != 16000:

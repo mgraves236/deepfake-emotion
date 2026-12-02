@@ -11,12 +11,12 @@ emo_model:
   name: "emotion2vec" # ["emotion2vec", "wav2vec"]
 
 df_model:
-  name: "wav2vec-bert-assist" # ["wav2vec", "wavlm", "lfcc", "unispeech-sat", "rawnet2", "rawnet2-rawboost", "wav2vec-bert-assist", "wav2vec-bert-n"]
+  name: "wav2vec-bert-assist" # ["rawnet2", "rawnet2-rawboost", "wav2vec-bert-assist"]
 
 fusion: "concat" # ["concat", "concat-add", "concat-add-alpha", "film", "gate", "coattention", "mivolo", "conditioned-residual"]
 
 dataset:
-  name: "affectdf" # ["emofake", "emospooftts", "asv19", "emodatasets", "emospoof_cremad", "affectdf"]
+  name: "emofake" # ["emofake", "emospooftts", "asv19", "emodatasets"]
 
 # When using emofake specify trainig language and testing langauge
 language:

@@ -45,7 +45,6 @@ class ASVSpoofDataset(SimpleAudioFakeDataset):
 
             self.samples = pd.concat([self.samples, subset_samples])
 
-        # self.samples, self.attack_signatures = self.group_by_attack()
         self.transform = transform
 
     def get_protocol_path(self, subset):
@@ -167,25 +166,3 @@ class ASVSpoof2019DatasetOriginal(ASVSpoofDataset):
             samples = self.add_line_to_samples(samples, line, subset_dir)
         return pd.DataFrame(samples)
     #
-    # def __len__(self):
-    #     return len(self.samples)
-    #
-    # def __getitem__(self, idx):
-    #     """
-    #     Returns:
-    #         dict: {
-    #             "waveform": Tensor,
-    #             "label": int
-    #         }
-    #     """
-    #     sample_info = self.samples.iloc[idx]
-    #     path = sample_info["path"]
-    #     label = int(sample_info["label"])  # 0 = bonafide, 1 = spoof
-    #
-    #     waveform, sample_rate = torchaudio.load(path)
-    #
-    #     # Optional transform
-    #     if self.transform:
-    #         waveform = self.transform(waveform)
-    #
-    #     return {"waveform": waveform, "label": label}

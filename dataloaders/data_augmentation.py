@@ -1,3 +1,8 @@
+"""RawBoost augmentation adapted from TakHemlata/RawBoost-antispoofing.
+
+Source: https://github.com/TakHemlata/RawBoost-antispoofing
+"""
+
 from dataclasses import dataclass
 
 import numpy as np
